@@ -1,0 +1,39 @@
+import { PixelsProdutorAdmin } from "@/components/AdminForms";
+import { sessaoAdmin } from "@/lib/auth";
+import { sql } from "@/lib/db";
+import { decifrar } from "@/lib/cripto";
+import { garantirSchema } from "@/lib/schema";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export default async function AdminPixelsPage() {
+  if (!(await sessaoAdmin())) return null;
+  await garantirSchema();
+  const rows = await sql<{ funil: string; idioma: string; pixel_id: string; pixel_token: string; nome: string | null }>(
+    `SELECT funil, idioma, pixel_id, pixel_token, nome FROM pixel_produtor ORDER BY funil, idioma`,
+  );
+  const funis = await sql<{ id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number }>(
+    `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem FROM funis ORDER BY ordem, nome`,
+  );
+  return (
+    <>
+      <div className="titulo-pagina">
+        <div>
+          <h1>Pixels do produtor</h1>
+          <div className="sub">Fallback de Pixel/Token por funil e idioma quando o domínio não tem configuração própria</div>
+        </div>
+      </div>
+      <PixelsProdutorAdmin
+        pixels={rows.map((r) => ({
+          funil: r.funil,
+          idioma: r.idioma,
+          pixelId: r.pixel_id,
+          temToken: Boolean(decifrar(r.pixel_token || "")),
+          nome: r.nome || "",
+        }))}
+        funis={funis.map((f) => ({ ...f, ordem: Number(f.ordem) }))}
+      />
+    </>
+  );
+}

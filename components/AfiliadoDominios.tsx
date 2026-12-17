@@ -1,0 +1,258 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+type Funil = { id: string; nome: string; base_url: string };
+type Dominio = {
+  id: number; host: string; funil: string; status: string; cupulaId: string; nameservers: string[]; dns: string;
+  pixelId: string; pixelTokenSalvo: boolean; tiktokId: string;
+};
+
+export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; funis: Funil[] }) {
+  const router = useRouter();
+  const [erro, setErro] = useState("");
+  const [msg, setMsg] = useState("");
+  const [alvoPixels, setAlvoPixels] = useState<Dominio | null>(null);
+
+  async function chamar(payload: Record<string, unknown>, sucesso = "") {
+    setErro("");
+    setMsg("");
+    const r = await fetch("/api/afiliado/dominios", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      const motivos: Record<string, string> = {
+        formato: "Informe um domínio válido (ex.: meusite.com).",
+        funil: "Escolha um funil válido.",
+        em_uso: "Este domínio já está cadastrado.",
+        cupula: "O painel da Cúpula não respondeu. Tente de novo.",
+        pixel: "Pixel deve ter de 10 a 20 dígitos.",
+        banco: "Falha no banco.",
+      };
+      setErro(motivos[String(d.motivo || "")] || "Não foi possível concluir.");
+      return;
+    }
+    if (sucesso) setMsg(sucesso);
+    setAlvoPixels(null);
+    router.refresh();
+  }
+
+  return (
+    <div className="cartao">
+      <h2>Cadastrar domínio</h2>
+      {erro && <div className="alerta erro">{erro}</div>}
+      {msg && <div className="alerta ok">{msg}</div>}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          chamar({ host: f.get("host"), funil: f.get("funil") }, "Domínio cadastrado. Apontado via Cúpula.");
+          e.currentTarget.reset();
+        }}
+      >
+        <div className="form-linha">
+          <label className="campo" style={{ flex: 2 }}>Domínio
+            <input name="host" required placeholder="meusite.com" />
+          </label>
+          <label className="campo">Funil
+            <select name="funil" required>
+              <option value="">Selecione...</option>
+              {funis.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+            </select>
+          </label>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <button className="btn ok" type="submit">Cadastrar domínio</button>
+        </div>
+      </form>
+
+      <div className="tabela-wrap" style={{ marginTop: 18 }}>
+        <table className="tabela">
+          <thead>
+            <tr><th>Domínio</th><th>Funil</th><th>Status</th><th>Nameservers</th><th>Pixel / Token</th><th>Ações</th></tr>
+          </thead>
+          <tbody>
+            {dominios.length === 0 ? (
+              <tr><td colSpan={6} style={{ color: "var(--mudo)" }}>Você ainda não cadastrou domínios.</td></tr>
+            ) : dominios.map((d) => (
+              <tr key={d.host}>
+                <td className="mono">{d.host}</td>
+                <td className="mono">{d.funil}</td>
+                <td><span className={d.status === "ativo" ? "selo ok" : "selo aviso"}>{d.status}</span></td>
+                <td className="mono" style={{ maxWidth: 220 }}>{d.nameservers.join(", ") || "-"}</td>
+                <td className="mono">
+                  {d.pixelId || "-"} {d.pixelTokenSalvo ? <span className="selo ok">token</span> : <span className="selo aviso">sem token</span>}
+                </td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  <button className="btn pequeno" onClick={() => chamar({ host: d.host, verificar: true }, "Status conferido.")}>Verificar</button>{" "}
+                  <button className="btn pequeno" onClick={() => setAlvoPixels(d)}>Pixel/Token</button>{" "}
+                  <button
+                    className="btn pequeno perigo"
+                    onClick={() => {
+                      if (confirm(`Remover ${d.host}?`)) chamar({ host: d.host, remover: true });
+                    }}
+                  >
+                    Remover
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {alvoPixels && (
+        <div style={{ marginTop: 16, padding: 16, border: "1px solid var(--borda)", borderRadius: 10 }}>
+          <h2>Pixel e Token de {alvoPixels.host}</h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              chamar({ host: alvoPixels.host, pixels: true, pixelId: f.get("pixelId"), pixelToken: f.get("pixelToken") }, "Pixel e token salvos.");
+            }}
+          >
+            <div className="form-linha">
+              <label className="campo">Pixel ID
+                <input name="pixelId" defaultValue={alvoPixels.pixelId} placeholder="123456789012345" />
+              </label>
+              <label className="campo">Token CAPI {alvoPixels.pixelTokenSalvo ? "(salvo — deixe em branco para manter)" : ""}
+                <input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
+              </label>
+            </div>
+            <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+              <button className="btn ok" type="submit">Salvar</button>
+              <button className="btn" type="button" onClick={() => setAlvoPixels(null)}>Cancelar</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Checkout = { funil: string; idioma: string; produto: string; link: string; plataforma: string; parametro: string };
+
+export function AfiliadoLinks({ codigo, checkouts, baseUrl }: { codigo: string; checkouts: Checkout[]; baseUrl: string }) {
+  const [copiado, setCopiado] = useState("");
+
+  function copiar(texto: string) {
+    navigator.clipboard?.writeText(texto).catch(() => {});
+    setCopiado(texto);
+    setTimeout(() => setCopiado(""), 1500);
+  }
+
+  const funis = Array.from(new Set(checkouts.map((c) => c.funil)));
+
+  return (
+    <>
+      <div className="cartao">
+        <h2>Meu código</h2>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span className="mono" style={{ fontSize: 16, fontWeight: 700 }}>{codigo}</span>
+          <button className="btn pequeno" onClick={() => copiar(codigo)}>{copiado === codigo ? "Copiado!" : "Copiar"}</button>
+        </div>
+        <p style={{ color: "var(--mudo)", fontSize: 12.5, marginBottom: 0 }}>
+          O link de cada checkout já sai com o seu código no parâmetro certo da plataforma (aff na Paggins, ref+src na PerfectPay).
+        </p>
+      </div>
+
+      {funis.map((f) => (
+        <div className="cartao" key={f}>
+          <h2>Links — {f} <span className="mono" style={{ fontWeight: 400, color: "var(--mudo)" }}>· base {baseUrl}</span></h2>
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Idioma</th><th>Produto</th><th>Checkout</th><th>Parâmetro</th><th></th></tr>
+              </thead>
+              <tbody>
+                {checkouts.filter((c) => c.funil === f).map((c) => {
+                  const url = `${baseUrl}/api/checkout/gateway?funil=${encodeURIComponent(c.funil)}&idioma=${encodeURIComponent(c.idioma)}&slot=${encodeURIComponent(c.produto)}&aff=${encodeURIComponent(codigo)}`;
+                  return (
+                    <tr key={`${c.funil}|${c.idioma}|${c.produto}`}>
+                      <td>{c.idioma}</td>
+                      <td>{c.produto}</td>
+                      <td className="mono quebra" style={{ maxWidth: 300 }}>{c.link || "-"}</td>
+                      <td className="mono">{c.parametro}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        <button className="btn pequeno" onClick={() => copiar(url)}>{copiado === url ? "Copiado!" : "Copiar link"}</button>{" "}
+                        <a className="btn pequeno" href={url} target="_blank" rel="noreferrer">Abrir</a>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+      {funis.length === 0 && (
+        <div className="cartao" style={{ color: "var(--mudo)" }}>Nenhum checkout cadastrado pelo administrador ainda.</div>
+      )}
+    </>
+  );
+}
+
+export function TesteCheckout({ funis }: { funis: Funil[] }) {
+  const [host, setHost] = useState("");
+  const [funil, setFunil] = useState(funis[0]?.id || "");
+  const [idioma, setIdioma] = useState("en");
+  const [slot, setSlot] = useState("front");
+  const [res, setRes] = useState("");
+  const [carregando, setCarregando] = useState(false);
+
+  async function testar() {
+    setCarregando(true);
+    setRes("");
+    try {
+      const url = `/api/checkout/gateway?funil=${encodeURIComponent(funil)}&idioma=${encodeURIComponent(idioma)}&slot=${encodeURIComponent(slot)}`;
+      const r = await fetch(url);
+      const d = await r.json();
+      const partes: string[] = [];
+      partes.push(d.ok ? `Checkout resolvido: ${d.url}` : `Erro: ${d.motivo}`);
+      if (host) {
+        const rp = await fetch(`/api/pixel?host=${encodeURIComponent(host)}`);
+        const dp = await rp.json();
+        partes.push(dp.pixel_id ? `Pixel do domínio ${host}: ${dp.pixel_id}` : `Domínio ${host} sem pixel configurado`);
+      }
+      setRes(partes.join("\n"));
+    } catch {
+      setRes("Não foi possível testar agora.");
+    }
+    setCarregando(false);
+  }
+
+  return (
+    <div className="cartao">
+      <h2>Robô de teste rápido (CS-004)</h2>
+      <p style={{ color: "var(--mudo)", fontSize: 12.5, marginTop: 0 }}>
+        Confere o protocolo de integração: o checkout do funil (funil/idioma/slot) e o pixel do seu domínio.
+      </p>
+      <div className="form-linha">
+        <label className="campo">Domínio (opcional)
+          <input value={host} onChange={(e) => setHost(e.target.value)} placeholder="meusite.com" />
+        </label>
+        <label className="campo">Funil
+          <select value={funil} onChange={(e) => setFunil(e.target.value)}>
+            {funis.map((f) => <option key={f.id} value={f.id}>{f.id}</option>)}
+          </select>
+        </label>
+        <label className="campo">Idioma
+          <input value={idioma} onChange={(e) => setIdioma(e.target.value)} />
+        </label>
+        <label className="campo">Produto
+          <input value={slot} onChange={(e) => setSlot(e.target.value)} />
+        </label>
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <button className="btn ok" onClick={testar} disabled={carregando || !funil}>
+          {carregando ? "Testando..." : "Rodar teste"}
+        </button>
+      </div>
+      {res && <pre className="mono" style={{ marginTop: 12, whiteSpace: "pre-wrap", background: "#f7fafb", padding: 12, borderRadius: 8 }}>{res}</pre>}
+    </div>
+  );
+}
