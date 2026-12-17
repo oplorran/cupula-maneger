@@ -9,8 +9,10 @@ export const runtime = "nodejs";
 export default async function AdminFunisPage() {
   if (!(await sessaoAdmin())) return null;
   await garantirSchema();
-  const funis = await sql<{ id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string }>(
-    `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem, idiomas FROM funis ORDER BY ordem, nome`,
+  const funis = await sql<{ id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string; produtos: number }>(
+    `SELECT f.id, f.nome, f.projeto, f.site_cupula, f.base_url, f.ativo, f.ordem, f.idiomas,
+            (SELECT count(*) FROM checkout_links c WHERE c.funil = f.id AND c.link <> '')::int AS produtos
+       FROM funis f ORDER BY f.ordem, f.nome`,
   );
   return (
     <>
@@ -22,7 +24,7 @@ export default async function AdminFunisPage() {
           </div>
         </div>
       </div>
-      <FunisAdmin funis={funis.map((f) => ({ ...f, ordem: Number(f.ordem) }))} />
+      <FunisAdmin funis={funis.map((f) => ({ ...f, ordem: Number(f.ordem), produtos: Number(f.produtos) }))} />
     </>
   );
 }

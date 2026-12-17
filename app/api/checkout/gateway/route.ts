@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { linkDoCheckout } from "@/lib/checkout-mapa";
 import { codigoParaSlot, ehUpsell, normalizarSlot } from "@/lib/afiliado-codigos";
+import { donoDoCodigo } from "@/lib/afiliado-identidade";
 import { aplicarCodigo, plataformaDoLink } from "@/lib/plataforma";
 import { garantirSchema } from "@/lib/schema";
 
@@ -61,28 +62,18 @@ export async function GET(req: Request) {
     );
   }
 
-  // Afiliado: identificado por QUALQUER código dele (front, upsell, PerfectPay,
-  // Paggins). O link do funil carrega o do produto dele e o anúncio espalha o do
-  // front; procurar só na coluna do cadastro deixava o resto sem atribuição.
+  // Afiliado: identificado pelo `aff=` do link de entrada — a identidade interna
+  // (AFF-0005) ou qualquer código de checkout dele.
   let afiliadoId = 0;
   if (aff) {
-    const alvo = aff.toUpperCase();
-    const dono = await sql<{ id: number }>(
-      `SELECT a.id FROM afiliados a
-        WHERE a.ativo = true
-          AND (a.codigo = $1 OR a.codigo_perfectpay = $1
-               OR EXISTS (SELECT 1 FROM afiliado_codigos ac
-                           WHERE ac.afiliado_id = a.id AND ac.codigo = $1))
-        LIMIT 1`,
-      [alvo],
-    );
-    if (!dono[0]) {
+    const dono = await donoDoCodigo(aff);
+    if (!dono) {
       return NextResponse.json(
         { ok: false, motivo: "afiliado_desconhecido", funil, aff },
         { status: 404, headers: { "Cache-Control": "no-store" } },
       );
     }
-    afiliadoId = Number(dono[0].id);
+    afiliadoId = dono;
 
     // Autorização: o funil é produto dele, não de todo mundo.
     const liberado = await sql<{ id: number }>(
@@ -107,11 +98,11 @@ export async function GET(req: Request) {
   }
 
   let codigo = "";
-  let origem: "slot" | "coringa" | "cadastro" | "nenhum" = "nenhum";
+  let origem: "slot" | "nenhum" = "nenhum";
   let plataforma = "";
   if (afiliadoId) {
     // O código sai do SLOT pedido: a PerfectPay emite um código por produto e
-    // só credita o daquele produto.
+    // só credita o daquele produto. Sem código do slot não há como creditar.
     const plat = plataformaDoLink(linha.link);
     plataforma = plat;
     if (plat) {
@@ -120,27 +111,15 @@ export async function GET(req: Request) {
       origem = achado.origem;
     }
 
-    // A regra é por plataforma E por tipo de slot, porque "código" não significa
-    // a mesma coisa nos dois casos:
-    //  - Paggins usa um código para a conta inteira: coringa serve em qualquer
-    //    slot, e trocá-lo por nada quebraria a venda.
-    //  - PerfectPay emite um código por PRODUTO. Todo slot além de `front` é
-    //    outro produto — inclusive `basico`/`completo`, que nem são upsell. Então
-    //    só o código do slot credita; o do cadastro (legado) vale apenas no
-    //    front, que é o produto dele.
-    const aceita =
-      origem === "slot" ||
-      (plataforma === "paggins" && origem === "coringa") ||
-      (slot === "front" && origem === "cadastro");
-    if (!aceita) {
+    if (!codigo) {
       return NextResponse.json(
         {
           ok: false,
-          motivo: "codigo_do_slot",
+          motivo: plataforma ? "codigo_do_slot" : "plataforma_sem_codigo",
           funil,
           idioma: idiomaFinal,
           slot,
-          plataforma: linha.plataforma,
+          plataforma: plataforma || linha.plataforma,
           parametro: linha.parametro,
           origem_codigo: origem,
           // Link puro: o funil pode usar como rede em vez de quebrar a página.

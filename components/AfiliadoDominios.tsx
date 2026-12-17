@@ -134,20 +134,25 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
   );
 }
 
-type Checkout = { funil: string; idioma: string; produto: string; link: string; plataforma: string; parametro: string };
-type Entrada = { funil: string; nome: string; idioma: string; url: string };
+type Checkout = {
+  funil: string; funilNome: string; idioma: string; produto: string; plataforma: string; parametro: string;
+  codigo: string; link: string; entrada: string;
+};
 
+/**
+ * Links do afiliado, um por produto.
+ *
+ * O link já sai com o código do slot (não o do front): ao contrário do que
+ * parecia, cada produto tem o seu, e o do upsell não serve no front. Aqui o
+ * afiliado copia o do produto que vai divulgar, sem montar URL na mão.
+ */
 export function AfiliadoLinks({
   codigo,
   checkouts,
-  baseUrl,
-  entradas,
   funisLiberados,
 }: {
   codigo: string;
   checkouts: Checkout[];
-  baseUrl: string;
-  entradas: Entrada[];
   funisLiberados: number;
 }) {
   const [copiado, setCopiado] = useState("");
@@ -159,15 +164,13 @@ export function AfiliadoLinks({
   }
 
   const funis = Array.from(new Set(checkouts.map((c) => c.funil)));
-  const entradaDe = (funil: string, idioma: string) =>
-    entradas.find((e) => e.funil === funil && e.idioma === idioma)?.url || "";
 
   if (funisLiberados === 0) {
     return (
       <div className="cartao">
         <h2>Meus produtos</h2>
         <p className="dica" style={{ marginBottom: 0 }}>
-          Nenhum funil liberado para você ainda. O administrador libera o funil como produto e ele aparece aqui.
+          Nenhum funil liberado para você ainda. O administrador atribui o funil e os códigos, e os links aparecem aqui.
         </p>
       </div>
     );
@@ -176,51 +179,63 @@ export function AfiliadoLinks({
   return (
     <>
       <div className="cartao">
-        <h2>Meu código</h2>
+        <h2>Minha identificação</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span className="mono" style={{ fontSize: 16, fontWeight: 700 }}>{codigo}</span>
           <button className="btn pequeno" onClick={() => copiar(codigo)}>{copiado === codigo ? "Copiado!" : "Copiar"}</button>
         </div>
         <p style={{ color: "var(--mudo)", fontSize: 12.5, marginBottom: 0 }}>
-          O <b>link de entrada</b> é o que você divulga: ele abre a página já com o seu código. O link por produto
-          abaixo serve para testar cada checkout; nele o código já sai no parâmetro certo da plataforma (aff na
-          Paggins, ref+src na PerfectPay).
+          O código de comissão é <b>de cada produto</b>: ele já vem dentro do link abaixo. O que você divulga é o link do
+          produto — não troque o código dele pelo de outro passo.
         </p>
       </div>
 
-      {funis.map((f) => (
-        <div className="cartao" key={f}>
-          <h2>{f}</h2>
-          <div className="tabela-wrap">
-            <table className="tabela">
-              <thead>
-                <tr><th>Idioma</th><th>Produto</th><th>Link de entrada (divulgar)</th><th>Parâmetro</th><th></th></tr>
-              </thead>
-              <tbody>
-                {checkouts.filter((c) => c.funil === f).map((c) => {
-                  const url = `${baseUrl}/api/checkout/gateway?funil=${encodeURIComponent(c.funil)}&idioma=${encodeURIComponent(c.idioma)}&slot=${encodeURIComponent(c.produto)}&aff=${encodeURIComponent(codigo)}`;
-                  const entrada = entradaDe(c.funil, c.idioma);
-                  return (
+      {funis.map((f) => {
+        const nome = checkouts.find((c) => c.funil === f)?.funilNome || f;
+        return (
+          <div className="cartao" key={f}>
+            <h2>{nome}</h2>
+            <div className="tabela-wrap">
+              <table className="tabela">
+                <thead>
+                  <tr><th>Idioma</th><th>Produto</th><th>Código</th><th>Link (divulgar)</th><th></th></tr>
+                </thead>
+                <tbody>
+                  {checkouts.filter((c) => c.funil === f).map((c) => (
                     <tr key={`${c.funil}|${c.idioma}|${c.produto}`}>
                       <td>{c.idioma}</td>
-                      <td>{c.produto}</td>
-                      <td className="mono quebra" style={{ maxWidth: 320 }}>{entrada || <span style={{ color: "var(--mudo)" }}>sem site cadastrado</span>}</td>
-                      <td className="mono">{c.parametro}</td>
+                      <td className="mono">{c.produto}</td>
+                      <td>
+                        {c.codigo ? (
+                          <span className="mono">{c.codigo}</span>
+                        ) : (
+                          <span className="selo aviso">sem código</span>
+                        )}
+                      </td>
+                      <td className="mono quebra" style={{ maxWidth: 360 }}>
+                        {c.link || <span style={{ color: "var(--mudo)" }}>funil sem site</span>}
+                      </td>
                       <td style={{ whiteSpace: "nowrap" }}>
-                        {entrada ? <button className="btn pequeno" onClick={() => copiar(entrada)}>{copiado === entrada ? "Copiado!" : "Copiar"}</button> : null}{" "}
-                        <button className="btn pequeno" onClick={() => copiar(url)}>{copiado === url ? "Copiado!" : "Testar"}</button>{" "}
-                        <a className="btn pequeno" href={entrada || url} target="_blank" rel="noreferrer">Abrir</a>
+                        {c.link ? (
+                          <>
+                            <button className="btn pequeno" onClick={() => copiar(c.link)}>
+                              {copiado === c.link ? "Copiado!" : "Copiar link"}
+                            </button>{" "}
+                            <a className="btn pequeno" href={c.link} target="_blank" rel="noreferrer">Abrir</a>
+                          </>
+                        ) : null}
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
+
       {funis.length === 0 && (
-        <div className="cartao" style={{ color: "var(--mudo)" }}>Nenhum checkout cadastrado pelo administrador ainda.</div>
+        <div className="cartao" style={{ color: "var(--mudo)" }}>O administrador ainda não cadastrou produtos neste funil.</div>
       )}
     </>
   );
@@ -238,8 +253,9 @@ export function TesteCheckout({ funis, codigo }: { funis: Funil[]; codigo: strin
     funil_indisponivel: "Funil desligado ou fora do catálogo.",
     idioma_indisponivel: "O funil não publicou esse idioma.",
     funil_nao_liberado: "Esse funil não está liberado para você.",
-    afiliado_desconhecido: "Código de afiliado não encontrado.",
-    codigo_do_slot: "Você não tem código próprio neste produto — peça ao administrador.",
+    afiliado_desconhecido: "Identificação de afiliado não encontrada.",
+    codigo_do_slot: "Você não tem código cadastrado neste produto — peça ao administrador.",
+    plataforma_sem_codigo: "O checkout deste produto não aceita código de afiliado.",
     checkout_nao_encontrado: "O administrador não cadastrou checkout para este produto.",
   };
 

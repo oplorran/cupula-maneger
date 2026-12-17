@@ -108,6 +108,16 @@ h1, h2, h3 { margin: 0; font-weight: 650; }
   margin-bottom: 18px;
 }
 .cartao h2 { font-size: 15px; margin-bottom: 12px; }
+.dica { color: var(--mudo); font-size: 12.5px; margin: 0 0 12px; line-height: 1.5; }
+.fluxo {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  font-size: 12.5px; color: var(--mudo); margin-bottom: 18px;
+}
+.fluxo b { color: var(--texto); font-weight: 600; }
+.fluxo .passo {
+  background: var(--cartao); border: 1px solid var(--borda);
+  border-radius: 999px; padding: 4px 11px;
+}
 .grade {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));

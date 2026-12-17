@@ -3,19 +3,21 @@ import { garantirSchema } from "./schema";
 import { plataformaDoLink } from "./plataforma";
 
 /**
- * Código de afiliado por produto (slot).
+ * Código de afiliado POR CHECKOUT.
  *
  * A PerfectPay emite um código por produto e o checkout dela só credita o
  * código daquele produto. Guardar um código só no cadastro fazia o front e o
  * upsell saírem com o mesmo código, e a venda do upsell entrava como tráfego
  * do produtor — sem erro visível, só comissão perdida.
  *
- * Aqui o código é uma linha com escopo: (afiliado, funil, idioma, slot).
- *  - `slot` vazio é o coringa do funil/idioma: serve quando o slot pedido não
- *    tem código próprio. É o caso da Paggins, que usa um código para a conta
- *    inteira, e é o legado de quem já estava cadastrado antes desta tabela.
- *  - `plataforma` vem do código, nunca do palpite: PPA é PerfectPay e o resto
- *    do formato Paggins. Só o código do formato do link credita.
+ * Por isso o código NÃO é do afiliado, é do checkout: uma linha por
+ * (afiliado, funil, idioma, slot). Quem cadastra o afiliado não precisa saber
+ * código nenhum — ele só é pedido quando o afiliado é colocado num produto.
+ *
+ * A plataforma é propriedade do CHECKOUT, não do código digitado: sai sempre do
+ * link cadastrado pelo admin (`checkout_links`). O código então só precisa
+ * casar com o formato daquela plataforma. Um PPA num checkout Paggins não
+ * credita ninguém, e o sistema barra antes de gravar.
  */
 
 export type CodigoDoAfiliado = {
@@ -30,7 +32,6 @@ export type CodigoDoAfiliado = {
 
 const SLOTS_UPSELL = /^up[1-9]$/;
 const RE_PP = /^PPA[0-9A-Z]{3,}$/;
-const RE_PG = /^[A-Z]{3,}(?=[A-Z0-9]*[0-9])[A-Z0-9]{2,}$/;
 
 /** Normaliza o slot: minúsculo, sem espaço; 'produto' vira 'front'. */
 export function normalizarSlot(bruto: unknown): string {
@@ -42,29 +43,48 @@ export function normalizarSlot(bruto: unknown): string {
 /**
  * Plataforma dona do formato do código, ou '' se não casar nenhum.
  *
- * O formato é o discriminador do sistema inteiro: código de uma plataforma
- * mandado para a outra não credita ninguém.
+ * Continua existindo porque o código DIGITADO ainda pode ser de qualquer
+ * plataforma; o que manda é o link do checkout.
  */
 export function plataformaDoCodigo(codigo: string): "perfectpay" | "paggins" | "" {
   const c = String(codigo || "").trim().toUpperCase();
   if (RE_PP.test(c)) return "perfectpay";
-  if (RE_PG.test(c)) return "paggins";
+  if (c.length >= 5 && /[0-9]/.test(c) && /^[A-Z0-9]+$/.test(c)) return "paggins";
   return "";
+}
+
+/** O código casa com o formato exigido pela plataforma do checkout? */
+function formatoServe(plataforma: string, codigo: string): boolean {
+  const dona = plataformaDoCodigo(codigo);
+  if (!dona) return false;
+  // Paggins aceita qualquer coisa alfanumérica com dígito; PerfectPay exige PPA.
+  if (plataforma === "perfectpay") return dona === "perfectpay";
+  if (plataforma === "paggins") return dona === "paggins";
+  return false;
+}
+
+/** Plataforma do checkout cadastrado para o slot, ou '' se não há link. */
+async function plataformaDoCheckout(funil: string, idioma: string, slot: string): Promise<string> {
+  const rows = await sql<{ link: string }>(
+    `SELECT link FROM checkout_links WHERE funil = $1 AND idioma = $2 AND produto = $3 LIMIT 1`,
+    [String(funil || "").trim().toLowerCase(), idioma, normalizarSlot(slot)],
+  );
+  return rows[0] ? plataformaDoLink(rows[0].link) : "";
 }
 
 export async function listarCodigos(afiliadoId: number): Promise<CodigoDoAfiliado[]> {
   await garantirSchema();
   return sql<CodigoDoAfiliado>(
     `SELECT id, funil, idioma, slot, plataforma, codigo, criado_em
-       FROM afiliado_codigos WHERE afiliado_id = $1
+       FROM afiliado_codigos WHERE afiliado_id = $1 AND slot <> ''
       ORDER BY funil, idioma, slot`,
     [afiliadoId],
   );
 }
 
 /**
- * Grava (ou troca) o código de um slot. Não aceita código de formato inválido
- * nem código que já pertença a outro afiliado na mesma plataforma.
+ * Grava (ou troca) o código de um slot. A plataforma sai do checkout; o código
+ * precisa casar com ela e não pode pertencer a outro afiliado no mesmo produto.
  */
 export async function salvarCodigo(entrada: {
   afiliadoId: number;
@@ -80,12 +100,14 @@ export async function salvarCodigo(entrada: {
   const slot = normalizarSlot(entrada.slot);
   const codigo = String(entrada.codigo || "").trim().toUpperCase();
   if (!afiliadoId || !funil || !idioma) return { ok: false, motivo: "dados" };
-  const plataforma = plataformaDoCodigo(codigo);
-  if (!plataforma) return { ok: false, motivo: "formato" };
 
-  // Um código da Paggins vale para vários slots do mesmo afiliado (a conta tem
-  // um código só), então o teste de conflito é por dono de um código, não por
-  // par slot-código.
+  const plataforma = await plataformaDoCheckout(funil, idioma, slot);
+  if (!plataforma) return { ok: false, motivo: "checkout" };
+  if (!formatoServe(plataforma, codigo)) return { ok: false, motivo: "formato" };
+
+  // O mesmo código pode legitimamente pertencer a dois afiliados em PRODUTOS
+  // diferentes na Paggins? Não: o código é a conta do afiliado. Então o teste
+  // é por dono do código, não por par slot-código.
   const conflito = await sql<{ afiliado_id: number }>(
     `SELECT afiliado_id FROM afiliado_codigos WHERE plataforma = $1 AND codigo = $2 AND afiliado_id <> $3 LIMIT 1`,
     [plataforma, codigo, afiliadoId],
@@ -115,12 +137,9 @@ export async function apagarCodigo(afiliadoId: number, id: number): Promise<bool
 /**
  * Código a usar para um afiliado no slot pedido.
  *
- * Ordem: código do slot exato → coringa do funil/idioma (`slot` vazio) →
- * coluna legada do cadastro (`codigo` / `codigo_perfectpay`, que são o coringa
- * de quem veio antes desta tabela).
- *
- * `origem` diz de onde saiu, e é o que o painel usa para mostrar buraco: um
- * upsell servido pelo coringa está vendendo **podendo não pagar** o afiliado.
+ * Só o código do próprio slot serve: não existe mais coringa nem queda para o
+ * código do cadastro. Um upsell servido com o código do front vende e **não**
+ * paga o afiliado, então "não achei" precisa virar "não achei", não um palpite.
  */
 export async function codigoParaSlot(entrada: {
   afiliadoId: number;
@@ -128,36 +147,26 @@ export async function codigoParaSlot(entrada: {
   idioma: string;
   slot: string;
   plataforma: "perfectpay" | "paggins";
-}): Promise<{ codigo: string; origem: "slot" | "coringa" | "cadastro" | "nenhum" }> {
+}): Promise<{ codigo: string; origem: "slot" | "nenhum" }> {
   await garantirSchema();
   const funil = String(entrada.funil || "").trim().toLowerCase();
   const idioma = String(entrada.idioma || "en").trim().toLowerCase();
   const slot = normalizarSlot(entrada.slot);
 
-  const rows = await sql<{ codigo: string; slot: string }>(
-    `SELECT codigo, slot FROM afiliado_codigos
+  const rows = await sql<{ codigo: string }>(
+    `SELECT codigo FROM afiliado_codigos
       WHERE afiliado_id = $1 AND funil = $2 AND idioma = $3
-        AND plataforma = $4 AND slot IN ($5, '')
-      ORDER BY (slot = $5) DESC
+        AND plataforma = $4 AND slot = $5
       LIMIT 1`,
     [entrada.afiliadoId, funil, idioma, entrada.plataforma, slot],
   );
-  if (rows[0]) return { codigo: rows[0].codigo, origem: rows[0].slot ? "slot" : "coringa" };
-
-  const cad = await sql<{ codigo: string | null; codigo_perfectpay: string | null }>(
-    `SELECT codigo, codigo_perfectpay FROM afiliados WHERE id = $1 LIMIT 1`,
-    [entrada.afiliadoId],
-  );
-  if (cad[0]) {
-    const legado = entrada.plataforma === "perfectpay" ? cad[0].codigo_perfectpay : cad[0].codigo;
-    if (legado) return { codigo: legado, origem: "cadastro" };
-  }
-  return { codigo: "", origem: "nenhum" };
+  return rows[0] ? { codigo: rows[0].codigo, origem: "slot" } : { codigo: "", origem: "nenhum" };
 }
 
 /**
- * Buracos: slots que têm checkout cadastrado mas o afiliado não tem código
- * próprio. É o que a tela do afiliado lista para ser preenchido.
+ * Buracos: checkouts que existem e o afiliado ainda não tem código. É o que a
+ * tela do afiliado lista para ser preenchido, e o que o admin vê ao liberar um
+ * funil.
  */
 export async function buracos(
   afiliadoId: number,
@@ -175,12 +184,15 @@ export async function buracos(
       ORDER BY c.funil, c.idioma, c.produto`,
     [afiliadoId],
   );
-  return rows.map((r) => ({
-    funil: r.funil,
-    idioma: r.idioma,
-    slot: normalizarSlot(r.slot),
-    plataforma: plataformaDoLink(r.link),
-  }));
+  return rows
+    .map((r) => ({
+      funil: r.funil,
+      idioma: r.idioma,
+      slot: normalizarSlot(r.slot),
+      plataforma: plataformaDoLink(r.link),
+    }))
+    // Checkout de plataforma não suportada não tem código a preencher.
+    .filter((b) => b.plataforma !== "");
 }
 
 /** Plataforma do slot, pelo link de checkout cadastrado para ele. */

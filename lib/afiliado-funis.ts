@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { donoDoCodigo } from "./afiliado-identidade";
 import { garantirSchema } from "./schema";
 
 /**
@@ -51,17 +52,9 @@ export async function afiliadoPodeFunil(afiliadoId: number, funil: string): Prom
 /** Idem, mas a partir do código do afiliado (o gateway recebe `aff`, não id). */
 export async function afiliadoPodeFunilPorCodigo(codigo: string, funil: string): Promise<boolean> {
   await garantirSchema();
-  const rows = await sql<{ id: number }>(
-    `SELECT a.id FROM afiliados a
-      WHERE a.ativo = true
-        AND (a.codigo = $1 OR a.codigo_perfectpay = $1
-             OR EXISTS (SELECT 1 FROM afiliado_codigos ac
-                         WHERE ac.afiliado_id = a.id AND ac.codigo = $1))
-      LIMIT 1`,
-    [String(codigo || "").trim().toUpperCase()],
-  );
-  if (!rows[0]) return false;
-  return afiliadoPodeFunil(Number(rows[0].id), funil);
+  const id = await donoDoCodigo(codigo);
+  if (!id) return false;
+  return afiliadoPodeFunil(id, funil);
 }
 
 /** Só o que ele pode usar: os funis liberados, com os idiomas que publicaram. */

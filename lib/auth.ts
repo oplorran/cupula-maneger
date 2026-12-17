@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { cookies } from "next/headers";
+import { afiliadoDoUsuario, codigoDeDivulgacao } from "./afiliado-identidade";
 import { sql } from "./db";
 import { garantirSchema } from "./schema";
 
@@ -10,6 +11,9 @@ export type Sessao = {
   codigo?: string;
   usuarioId: number;
 };
+
+/** Afiliado ligado a esta sessão (preenchido só no papel `afiliado`). */
+export type SessaoAfiliado = Sessao & { afiliadoId: number; codigoDivulgacao: string };
 
 const COOKIE = { admin: "cm_admin", afiliado: "cm_afiliado" } as const;
 const DIAS_SESSAO = 7;
@@ -77,8 +81,19 @@ export function sessaoAdmin() {
   return lerSessao("admin");
 }
 
-export function sessaoAfiliado() {
-  return lerSessao("afiliado");
+/**
+ * Sessão de afiliado já com o cadastro resolvido.
+ *
+ * O afiliado não é mais achado por código (o código agora é do checkout): o
+ * vínculo é o usuário logado. Devolver o `afiliadoId` aqui evita cada tela ter
+ * que repetir a busca — e evita o painel abrir "vazio" quando o código muda.
+ */
+export async function sessaoAfiliado(): Promise<SessaoAfiliado | null> {
+  const s = await lerSessao("afiliado");
+  if (!s) return null;
+  const af = await afiliadoDoUsuario(s.usuarioId);
+  if (!af || !af.ativo) return null;
+  return { ...s, afiliadoId: Number(af.id), codigoDivulgacao: codigoDeDivulgacao(af), codigo: af.codigo || undefined };
 }
 
 export async function idDoCookie(papel: "admin" | "afiliado") {

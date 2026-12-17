@@ -9,15 +9,6 @@ import { garantirSchema } from "@/lib/schema";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-async function afiliadoDoUsuario(codigo?: string) {
-  if (!codigo) return null;
-  const rows = await sql<{ id: number; codigo: string; email: string }>(
-    `SELECT id, codigo, email FROM afiliados WHERE codigo = $1 LIMIT 1`,
-    [codigo],
-  );
-  return rows[0] || null;
-}
-
 async function listarDoAfiliado(afiliadoId: number) {
   const rows = await sql(
     `SELECT id, host, funil, status, cupula_id, nameservers, dns, pixel_id,
@@ -46,9 +37,7 @@ export async function GET() {
   if (!s) return NextResponse.json({ ok: false, motivo: "auth" }, { status: 401 });
   try {
     await garantirSchema();
-    const af = await afiliadoDoUsuario(s.codigo);
-    if (!af) return NextResponse.json({ ok: false, motivo: "afiliado" }, { status: 404 });
-    return NextResponse.json({ ok: true, dominios: await listarDoAfiliado(af.id) });
+    return NextResponse.json({ ok: true, dominios: await listarDoAfiliado(s.afiliadoId) });
   } catch {
     return NextResponse.json({ ok: false, motivo: "banco" }, { status: 500 });
   }
@@ -61,8 +50,7 @@ export async function POST(req: Request) {
   const host = normalizarHost(String(b.host || ""));
   try {
     await garantirSchema();
-    const af = await afiliadoDoUsuario(s.codigo);
-    if (!af) return NextResponse.json({ ok: false, motivo: "afiliado" }, { status: 404 });
+    const af = { id: s.afiliadoId };
 
     if (b.remover) {
       const row = await sql<{ cupula_id: string | null }>(
@@ -148,11 +136,9 @@ export async function PUT(req: Request) {
   if (!s) return NextResponse.json({ ok: false, motivo: "auth" }, { status: 401 });
   const b = (await req.json().catch(() => ({}))) as { host?: string };
   try {
-    const af = await afiliadoDoUsuario(s.codigo);
-    if (!af) return NextResponse.json({ ok: false, motivo: "afiliado" }, { status: 404 });
     const rows = await sql<{ pixel_token: string }>(
       `SELECT pixel_token FROM afiliado_dominios WHERE host = $1 AND afiliado_id = $2`,
-      [normalizarHost(String(b.host || "")), af.id],
+      [normalizarHost(String(b.host || "")), s.afiliadoId],
     );
     return NextResponse.json({ ok: true, temToken: Boolean(decifrar(rows[0]?.pixel_token || "")) });
   } catch {

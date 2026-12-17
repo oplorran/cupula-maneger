@@ -7,7 +7,7 @@ import { hashSenha } from "./senha";
  * Entidades (CS-001..CS-016):
  *  - funis            cada funil cadastrado (id, nome, projeto/site, base_url)
  *  - checkout_links   checkouts por funil/idioma/produto (CS-005/CS-006)
- *  - afiliados        afiliados com codigo proprio
+ *  - afiliados        afiliados (identidade interna + acesso, sem codigo de plataforma)
  *  - afiliado_dominios dominios do afiliado + funil + pixel/token cifrados (CS-008..CS-011)
  *  - dominios_sistema dominios do produtor (apontados via MCP da Cupula)
  *  - vendas           compras recebidas da Perfect Pay (idempotencia por pedido)
@@ -31,6 +31,17 @@ async function semearAdmin() {
      ON CONFLICT (email) DO NOTHING`,
     [email, hashSenha(senha)],
   );
+}
+
+async function ligarAfiliadosUsuarios() {
+  // Quem foi cadastrado antes do vínculo por usuário: casa pelo e-mail do
+  // acesso. Idempotente e só onde ainda falta.
+  await sql(
+    `UPDATE afiliados a
+        SET usuario_id = u.id
+       FROM usuarios u
+      WHERE u.email = a.email AND u.papel = 'afiliado' AND a.usuario_id IS NULL`,
+  ).catch(() => []);
 }
 
 async function criar() {
@@ -81,15 +92,24 @@ async function criar() {
     );
     CREATE INDEX IF NOT EXISTS checkout_links_funil_idx ON checkout_links (funil);
 
+    -- O afiliado NAO tem codigo de plataforma no cadastro: a PerfectPay emite
+    -- um codigo por produto e so credita o daquele produto, entao o codigo e do
+    -- checkout (tabela afiliado_codigos) e nao da pessoa. A coluna codigo aqui
+    -- e so a identidade interna (AFF-0005), usada em link de entrada e no
+    -- painel — por isso e nullable e gerada depois do id existir.
     CREATE TABLE IF NOT EXISTS afiliados (
       id serial PRIMARY KEY,
       nome text,
       email text NOT NULL UNIQUE,
-      codigo text NOT NULL UNIQUE,
+      codigo text UNIQUE,
       codigo_perfectpay text,
+      usuario_id integer REFERENCES usuarios(id) ON DELETE SET NULL,
       ativo boolean NOT NULL DEFAULT true,
       criado_em timestamptz NOT NULL DEFAULT now()
     );
+    ALTER TABLE afiliados ALTER COLUMN codigo DROP NOT NULL;
+    ALTER TABLE afiliados ADD COLUMN IF NOT EXISTS usuario_id integer REFERENCES usuarios(id) ON DELETE SET NULL;
+    CREATE INDEX IF NOT EXISTS afiliados_usuario_idx ON afiliados (usuario_id);
 
     CREATE TABLE IF NOT EXISTS afiliado_funis (
       id serial PRIMARY KEY,
@@ -293,6 +313,17 @@ async function criar() {
   `);
 
   await semearAdmin();
+  await ligarAfiliadosUsuarios();
+
+  // O cadastro não tem mais código de plataforma: quem veio antes ganha a
+  // identidade interna (AFF-0005) se estiver vazio. `codigo_perfectpay` fica
+  // só como legado de busca, e a migração abaixo copia os códigos para os
+  // checkouts.
+  // Código já existente NÃO é sobrescrito: é ele que está nos links já
+  // divulgados pelo afiliado.
+  await sql(
+    `UPDATE afiliados SET codigo = 'AFF-' || lpad(id::text, 4, '0') WHERE COALESCE(codigo, '') = ''`,
+  ).catch(() => []);
 
   // Leva o código legado do cadastro para `afiliado_codigos` como coringa. Fica
   // aqui (e não numa rota) porque depende do schema pronto e é idempotente.

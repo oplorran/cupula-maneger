@@ -1,74 +1,73 @@
 import { sql } from "./db";
-import { normalizarSlot, plataformaDoCodigo } from "./afiliado-codigos";
+import { plataformaDoLink } from "./plataforma";
 
 /**
  * Leva o código legado do cadastro (`codigo`, `codigo_perfectpay`) para
- * `afiliado_codigos`, como coringa do funil/idioma que o domínio do afiliado
- * usa.
+ * `afiliado_codigos`, agora POR CHECKOUT.
  *
- * Antes desta tabela o afiliado tinha UM código e ele valia para o funil
- * inteiro. Isso continua valendo como coringa, então a migração não muda nenhum
- * comportamento: só dá escopo ao que já existia, para o painel mostrar de onde
- * o código vem e permitir o código por produto. Idempotente.
+ * Antes o afiliado tinha UM código, válido para o funil inteiro. Como o código
+ * passou a ser do checkout, o legado é copiado para **todo checkout em que o
+ * formato dele serve** — dentro dos funis liberados para aquele afiliado — e
+ * para mais nenhum. Copiar é o certo: o código antigo valia em qualquer slot,
+ * então negar agora seria tirar venda que hoje funciona.
  *
- * Só migra afiliado que tem domínio — sem domínio não há funil/idioma onde
- * pendurar o código, e o coringa ficaria órfão.
+ * Idempotente: só grava onde ainda não há linha.
  */
 export async function migrarCodigosLegados(): Promise<number> {
-  // NÃO chama `garantirSchema()`: esta função roda de dentro do `criar()` do
-  // schema, e `garantirSchema()` esperaria a própria promise em andamento
-  // (deadlock). Quem chama de fora deve garantir o schema antes.
+  // NÃO chama `garantirSchema()`: roda de dentro do `criar()` do schema.
   const pendentes = await sql<{
     afiliado_id: number;
-    host: string;
     funil: string;
     codigo: string | null;
     codigo_perfectpay: string | null;
   }>(
-    `SELECT a.id AS afiliado_id, d.host, d.funil, a.codigo, a.codigo_perfectpay
+    `SELECT a.id AS afiliado_id, af.funil, a.codigo, a.codigo_perfectpay
        FROM afiliados a
-       JOIN afiliado_dominios d ON d.afiliado_id = a.id
+       JOIN afiliado_funis af ON af.afiliado_id = a.id AND af.liberado = true
       WHERE COALESCE(a.codigo, '') <> '' OR COALESCE(a.codigo_perfectpay, '') <> ''`,
+  );
+
+  if (!pendentes.length) return 0;
+
+  const checkouts = await sql<{ funil: string; idioma: string; produto: string; link: string }>(
+    `SELECT funil, idioma, produto, link FROM checkout_links WHERE link <> ''`,
   );
 
   let gravados = 0;
   for (const p of pendentes) {
-    const funil = String(p.funil || "").trim().toLowerCase();
-    if (!funil) continue;
-    // O domínio não diz o idioma; 'en' é o mercado que o cadastro legado
-    // atendia e o que o resto do sistema usa como padrão.
-    const idioma = "en";
-    const pares: Array<[string, string]> = [];
-    if (p.codigo_perfectpay) pares.push([p.codigo_perfectpay, "perfectpay"]);
-    if (p.codigo) pares.push([p.codigo, "paggins"]);
+    const legados: Array<[string, "perfectpay" | "paggins"]> = [];
+    if (p.codigo_perfectpay) legados.push([p.codigo_perfectpay.trim().toUpperCase(), "perfectpay"]);
+    if (p.codigo) legados.push([p.codigo.trim().toUpperCase(), "paggins"]);
 
-    for (const [codigo, esperada] of pares) {
-      const plataforma = plataformaDoCodigo(codigo);
-      if (!plataforma || plataforma !== esperada) continue;
-      const limpo = codigo.trim().toUpperCase();
-      // Já existe para este afiliado/funil/idioma como coringa? Nada a fazer.
-      const ja = await sql<{ id: number }>(
-        `SELECT id FROM afiliado_codigos
-          WHERE afiliado_id = $1 AND funil = $2 AND idioma = $3
-            AND slot = '' AND plataforma = $4 AND codigo = $5 LIMIT 1`,
-        [Number(p.afiliado_id), funil, idioma, plataforma, limpo],
-      );
-      if (ja[0]) continue;
-      // Conflito de unicidade (código já usado por outro) é ignorado: o
-      // cadastro legado continua valendo como último recurso.
+    for (const c of checkouts) {
+      if (c.funil !== p.funil) continue;
+      const plataforma = plataformaDoLink(c.link);
+      const par = legados.find(([, dona]) => dona === plataforma);
+      if (!par) continue;
+      const [codigo, dona] = par;
+
       await sql(
         `INSERT INTO afiliado_codigos (afiliado_id, funil, idioma, slot, plataforma, codigo)
-         VALUES ($1,$2,$3,'',$4,$5)
+         VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (afiliado_id, funil, idioma, slot, plataforma) DO NOTHING`,
-        [Number(p.afiliado_id), funil, idioma, plataforma, limpo],
+        [Number(p.afiliado_id), c.funil, c.idioma, c.produto, dona, codigo],
       ).catch(() => []);
       gravados++;
     }
   }
+
+  // O coringa (`slot` vazio) não é mais lido: o código agora é do checkout. As
+  // linhas ficam para trás só se sobraram de antes; some com elas.
+  // Só depois de o código ter sido copiado para os checkouts, para não perder
+  // atribuição de quem ainda não foi copiado.
+  await sql(`DELETE FROM afiliado_codigos WHERE slot = ''`).catch(() => []);
+
   return gravados;
 }
 
 /** Slot válido para gravação manual (evita 'UP 1', 'Front ' etc.). */
 export function slotLimpo(v: unknown): string {
-  return normalizarSlot(v);
+  const v2 = String(v || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!v2 || v2 === "produto" || v2 === "principal") return "front";
+  return v2;
 }

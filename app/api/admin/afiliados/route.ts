@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
+import { salvarAfiliado, removerAfiliado } from "@/lib/afiliado-identidade";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
-import { hashSenha } from "@/lib/senha";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +11,10 @@ export async function GET() {
   try {
     await garantirSchema();
     const afiliados = await sql(
-      `SELECT a.id, a.nome, a.email, a.codigo, a.codigo_perfectpay, a.ativo, a.criado_em,
-              (SELECT count(*) FROM afiliado_dominios d WHERE d.afiliado_id = a.id)::int AS dominios
+      `SELECT a.id, a.nome, a.email, a.ativo, a.criado_em,
+              (SELECT count(*) FROM afiliado_dominios d WHERE d.afiliado_id = a.id)::int AS dominios,
+              (SELECT count(*) FROM afiliado_codigos c WHERE c.afiliado_id = a.id AND c.slot <> '')::int AS codigos,
+              (SELECT count(*) FROM afiliado_funis f WHERE f.afiliado_id = a.id AND f.liberado = true)::int AS funis
          FROM afiliados a ORDER BY a.criado_em DESC`,
     );
     return NextResponse.json({ ok: true, afiliados });
@@ -21,44 +23,44 @@ export async function GET() {
   }
 }
 
+/**
+ * Cadastro de afiliado.
+ *
+ * Não pede código: a PerfectPay emite um código por produto e o afiliado novo
+ * ainda não está em produto nenhum, então código no cadastro só fazia pedir
+ * informação antes de existir contexto. Nome, e-mail e senha bastam.
+ */
 export async function POST(req: Request) {
   if (!(await sessaoAdmin())) return NextResponse.json({ ok: false, motivo: "auth" }, { status: 401 });
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   try {
     await garantirSchema();
     if (b.remover) {
-      await sql(`DELETE FROM afiliados WHERE id = $1`, [Number(b.id)]);
-      await sql(`DELETE FROM usuarios WHERE papel = 'afiliado' AND codigo = $1`, [String(b.codigo || "")]);
+      await removerAfiliado(Number(b.id));
       return NextResponse.json({ ok: true });
     }
-    const nome = String(b.nome || "").trim();
-    const email = String(b.email || "").trim().toLowerCase();
-    const codigo = String(b.codigo || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-    const senha = String(b.senha || "");
-    if (!email || !codigo) return NextResponse.json({ ok: false, motivo: "dados" }, { status: 400 });
-    const af = await sql<{ id: number }>(
-      `INSERT INTO afiliados (nome, email, codigo, codigo_perfectpay, ativo)
-       VALUES ($1,$2,$3,$4,true)
-       ON CONFLICT (codigo) DO UPDATE SET nome = EXCLUDED.nome, email = EXCLUDED.email,
-         codigo_perfectpay = EXCLUDED.codigo_perfectpay, ativo = true
-       RETURNING id`,
-      [nome || null, email, codigo, String(b.codigo_perfectpay || "").trim() || null],
-    );
-    if (senha) {
-      const existe = await sql<{ id: number }>(`SELECT id FROM usuarios WHERE email = $1 AND papel = 'afiliado'`, [email]);
-      const hash = hashSenha(senha);
-      if (existe[0]) {
-        await sql(`UPDATE usuarios SET senha_hash = $2, codigo = $3, nome = $4, ativo = true WHERE id = $1`, [
-          existe[0].id, hash, codigo, nome || null,
-        ]);
-      } else {
-        await sql(
-          `INSERT INTO usuarios (email, senha_hash, papel, codigo, nome) VALUES ($1,$2,'afiliado',$3,$4)`,
-          [email, hash, codigo, nome || null],
-        );
-      }
+
+    // Ativar/desativar não mexe no cadastro: é o interruptor do acesso.
+    if (typeof b.ativo === "boolean" && b.id && !b.email) {
+      await sql(`UPDATE afiliados SET ativo = $2 WHERE id = $1`, [Number(b.id), b.ativo]);
+      await sql(
+        `UPDATE usuarios SET ativo = $2
+          WHERE id = (SELECT usuario_id FROM afiliados WHERE id = $1)`,
+        [Number(b.id), b.ativo],
+      );
+      return NextResponse.json({ ok: true });
     }
-    return NextResponse.json({ ok: true, id: af[0]?.id });
+
+    const r = await salvarAfiliado({
+      nome: String(b.nome || ""),
+      email: String(b.email || ""),
+      senha: String(b.senha || ""),
+      id: b.id ? Number(b.id) : undefined,
+    });
+    if (!r.ok) {
+      return NextResponse.json({ ok: false, motivo: r.motivo }, { status: 400 });
+    }
+    return NextResponse.json({ ok: true, id: r.id });
   } catch (erro) {
     const msg = erro instanceof Error ? erro.message : "";
     if (/duplicate|unique/i.test(msg)) return NextResponse.json({ ok: false, motivo: "duplicado" }, { status: 409 });

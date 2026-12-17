@@ -5,11 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 
 const MENU = [
   { href: "/admin", label: "Visão geral" },
+  { href: "/admin/funis", label: "Funis" },
+  { href: "/admin/afiliados", label: "Afiliados" },
   { href: "/admin/vendas", label: "Vendas" },
   { href: "/admin/eventos", label: "Eventos CAPI" },
-  { href: "/admin/funis", label: "Funis" },
-  { href: "/admin/checkouts", label: "Checkouts" },
-  { href: "/admin/afiliados", label: "Afiliados" },
   { href: "/admin/dominios", label: "Domínios" },
   { href: "/admin/pixels", label: "Pixels do produtor" },
 ];

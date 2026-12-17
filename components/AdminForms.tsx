@@ -1,10 +1,10 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-type Funil = { id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string };
+type Funil = { id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string; produtos?: number };
 
 function Erro({ msg }: { msg: string }) {
   if (!msg) return null;
@@ -39,6 +39,10 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
   return (
     <div className="cartao">
       <h2>{editando ? `Editar funil: ${editando.nome}` : "Novo funil"}</h2>
+      <p className="dica">
+        O funil é o site. Cadastre o site na Cúpula e aponte o slug aqui; depois abra <b>Produtos</b> para cadastrar o
+        checkout de cada passo. Sem produto, o funil não vende e o afiliado não tem link.
+      </p>
       <Erro msg={erro} />
       <form
         key={editando?.id || "novo"}
@@ -97,11 +101,11 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
       <div className="tabela-wrap" style={{ marginTop: 18 }}>
         <table className="tabela">
           <thead>
-            <tr><th>Id</th><th>Nome</th><th>Projeto</th><th>Site Cúpula</th><th>URL base</th><th>Idiomas</th><th>Ativo</th><th></th></tr>
+            <tr><th>Id</th><th>Nome</th><th>Projeto</th><th>Site Cúpula</th><th>URL base</th><th>Idiomas</th><th>Produtos</th><th>Ativo</th><th></th></tr>
           </thead>
           <tbody>
             {funis.length === 0 ? (
-              <tr><td colSpan={8} style={{ color: "var(--mudo)" }}>Nenhum funil cadastrado.</td></tr>
+              <tr><td colSpan={9} style={{ color: "var(--mudo)" }}>Nenhum funil cadastrado.</td></tr>
             ) : funis.map((f) => (
               <tr key={f.id}>
                 <td className="mono">{f.id}</td>
@@ -110,8 +114,10 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
                 <td>{f.site_cupula || "-"}</td>
                 <td className="mono quebra">{f.base_url || "-"}</td>
                 <td className="mono">{f.idiomas || "en"}</td>
+                <td>{f.produtos ? <span className="selo">{f.produtos}</span> : <span className="selo aviso">0 · não vende</span>}</td>
                 <td>{f.ativo ? <span className="selo ok">sim</span> : <span className="selo">não</span>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
+                  <Link className="btn pequeno" href={`/admin/funis/${f.id}`}>Produtos</Link>{" "}
                   <button className="btn pequeno" onClick={() => setEditando(f)}>Editar</button>{" "}
                   <button
                     className="btn pequeno perigo"
@@ -131,94 +137,172 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
   );
 }
 
-type Link = { funil: string; idioma: string; produto: string; link: string; plataforma: string; parametro: string };
-
-export function CheckoutsAdmin({ links, funis }: { links: Link[]; funis: Funil[] }) {
+/**
+ * Edição do cadastro e do acesso do afiliado.
+ *
+ * Antes só existia cadastrar e remover: corrigir um nome ou desativar um
+ * afiliado exigia apagar e recriar, perdendo domínios e códigos.
+ */
+export function AfiliadoDados({
+  afiliado,
+}: {
+  afiliado: { id: number; nome: string; email: string; ativo: boolean };
+}) {
   const router = useRouter();
   const [erro, setErro] = useState("");
-  const [filtro, setFiltro] = useState("");
+  const [msg, setMsg] = useState("");
+
+  async function chamar(payload: Record<string, unknown>, sucesso = "") {
+    setErro("");
+    setMsg("");
+    const r = await fetch("/api/admin/afiliados", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: afiliado.id, ...payload }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      setErro(d.motivo === "duplicado" ? "Já existe afiliado com esse e-mail." : "Não foi possível salvar.");
+      return;
+    }
+    setMsg(sucesso);
+    router.refresh();
+  }
+
+  return (
+    <div className="cartao">
+      <h2>Dados do afiliado</h2>
+      {erro && <div className="alerta erro">{erro}</div>}
+      {msg && <div className="alerta ok">{msg}</div>}
+      <form
+        key={`${afiliado.id}-${afiliado.nome}-${afiliado.email}`}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          chamar({ nome: f.get("nome"), email: f.get("email"), senha: f.get("senha") }, "Cadastro atualizado.");
+        }}
+      >
+        <div className="form-linha">
+          <label className="campo">Nome
+            <input name="nome" defaultValue={afiliado.nome} required />
+          </label>
+          <label className="campo">E-mail de acesso
+            <input name="email" type="email" defaultValue={afiliado.email} required />
+          </label>
+          <label className="campo">Nova senha (opcional, mín. 6)
+            <input name="senha" type="password" autoComplete="new-password" minLength={6} placeholder="deixe em branco para manter" />
+          </label>
+        </div>
+        <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+          <button className="btn ok" type="submit">Salvar</button>
+          <button
+            className="btn"
+            type="button"
+            onClick={() => chamar({ ativo: !afiliado.ativo }, afiliado.ativo ? "Afiliado desativado." : "Afiliado reativado.")}
+          >
+            {afiliado.ativo ? "Desativar afiliado" : "Reativar afiliado"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+type ProdutoFunil = { idioma: string; produto: string; link: string; plataforma: string; parametro: string };
+
+/**
+ * Produtos do funil: o checkout de cada passo, por idioma.
+ *
+ * `slot` é o nome do produto no funil (front, up1...) e é o que o gateway
+ * recebe; por isso é campo próprio e não sai da URL.
+ */
+export function FunilProdutos({
+  funilId,
+  idiomas,
+  produtos,
+}: {
+  funilId: string;
+  idiomas: string[];
+  produtos: ProdutoFunil[];
+}) {
+  const router = useRouter();
+  const [erro, setErro] = useState("");
+  const [editando, setEditando] = useState<ProdutoFunil | null>(null);
 
   async function chamar(payload: Record<string, unknown>) {
     setErro("");
     const r = await fetch("/api/admin/checkouts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ funil: funilId, ...payload }),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || d.ok === false) {
-      setErro("Não foi possível salvar o checkout. Confira funil e link.");
+      setErro("Não foi possível salvar. Confira o idioma e o link do checkout.");
       return;
     }
+    setEditando(null);
     router.refresh();
   }
 
-  const vistos = links.filter((l) => !filtro || l.funil === filtro);
-
   return (
     <div className="cartao">
-      <h2>Cadastrar / atualizar checkout</h2>
+      <h2>{editando ? `Editar produto ${editando.idioma}/${editando.produto}` : "Novo produto"}</h2>
+      <p className="dica">
+        Um produto por passo (front, up1, up2...). A plataforma sai do link e define o parâmetro do código. Sem produto,
+        o passo não vende.
+      </p>
       <Erro msg={erro} />
       <form
+        key={editando ? `${editando.idioma}|${editando.produto}` : "novo"}
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
-          chamar({ funil: f.get("funil"), idioma: f.get("idioma"), produto: f.get("produto"), link: f.get("link") });
-          e.currentTarget.reset();
+          chamar({ idioma: f.get("idioma"), produto: f.get("produto"), link: f.get("link") });
+          if (!editando) e.currentTarget.reset();
         }}
       >
         <div className="form-linha">
-          <label className="campo">Funil
-            <input name="funil" list="lista-funis" required placeholder="whatsapp" />
-            <datalist id="lista-funis">
-              {funis.map((f) => <option key={f.id} value={f.id} />)}
-            </datalist>
-          </label>
           <label className="campo">Idioma
-            <input name="idioma" defaultValue="en" required placeholder="en" />
+            <select name="idioma" defaultValue={editando?.idioma || idiomas[0] || "en"}>
+              {(idiomas.length ? idiomas : ["en"]).map((i) => <option key={i} value={i}>{i}</option>)}
+            </select>
           </label>
           <label className="campo">Produto (slot)
-            <input name="produto" defaultValue="front" required placeholder="front, up1, up2..." />
+            <input name="produto" defaultValue={editando?.produto || ""} required placeholder="front, up1, up2..." readOnly={Boolean(editando)} />
           </label>
-          <label className="campo" style={{ flex: 2 }}>
-            Link do checkout
-            <input name="link" required placeholder="https://go.centerpag.com/..." />
+          <label className="campo" style={{ flex: 2 }}>Link do checkout
+            <input name="link" defaultValue={editando?.link || ""} required placeholder="https://go.centerpag.com/..." />
           </label>
         </div>
-        <div style={{ marginTop: 12 }}>
-          <button className="btn ok" type="submit">Salvar checkout</button>
+        <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+          <button className="btn ok" type="submit">{editando ? "Salvar" : "Cadastrar produto"}</button>
+          {editando && <button className="btn" type="button" onClick={() => setEditando(null)}>Cancelar</button>}
         </div>
       </form>
 
-      <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 10 }}>
-        <h2 style={{ margin: 0 }}>Checkouts cadastrados ({vistos.length})</h2>
-        <select className="input" style={{ maxWidth: 220, marginTop: 0 }} value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-          <option value="">Todos os funis</option>
-          {funis.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-        </select>
-      </div>
-      <div className="tabela-wrap" style={{ marginTop: 10 }}>
+      <div className="tabela-wrap" style={{ marginTop: 18 }}>
         <table className="tabela">
           <thead>
-            <tr><th>Funil</th><th>Idioma</th><th>Produto</th><th>Link</th><th>Plataforma</th><th>Parâmetro</th><th></th></tr>
+            <tr><th>Idioma</th><th>Produto</th><th>Link</th><th>Plataforma</th><th>Parâmetro</th><th></th></tr>
           </thead>
           <tbody>
-            {vistos.length === 0 ? (
-              <tr><td colSpan={7} style={{ color: "var(--mudo)" }}>Nenhum checkout cadastrado.</td></tr>
-            ) : vistos.map((l) => (
-              <tr key={`${l.funil}|${l.idioma}|${l.produto}`}>
-                <td className="mono">{l.funil}</td>
-                <td>{l.idioma}</td>
-                <td>{l.produto}</td>
-                <td className="mono quebra" style={{ maxWidth: 420 }}>{l.link || "-"}</td>
-                <td><span className="selo">{l.plataforma}</span></td>
-                <td className="mono">{l.parametro}</td>
-                <td>
+            {produtos.length === 0 ? (
+              <tr><td colSpan={6} style={{ color: "var(--mudo)" }}>Nenhum produto cadastrado. Sem produto o funil não vende.</td></tr>
+            ) : produtos.map((p) => (
+              <tr key={`${p.idioma}|${p.produto}`}>
+                <td>{p.idioma}</td>
+                <td className="mono">{p.produto}</td>
+                <td className="mono quebra" style={{ maxWidth: 380 }}>{p.link}</td>
+                <td>{p.plataforma === "outro" ? <span className="selo erro">outro</span> : <span className="selo">{p.plataforma}</span>}</td>
+                <td className="mono">{p.parametro}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  <button className="btn pequeno" onClick={() => setEditando(p)}>Editar</button>{" "}
                   <button
                     className="btn pequeno perigo"
                     onClick={() => {
-                      if (confirm(`Remover checkout ${l.funil}/${l.idioma}/${l.produto}?`)) {
-                        chamar({ remover: true, funil: l.funil, idioma: l.idioma, produto: l.produto });
+                      if (confirm(`Remover o produto ${p.produto} (${p.idioma})?`)) {
+                        chamar({ remover: true, idioma: p.idioma, produto: p.produto });
                       }
                     }}
                   >
@@ -234,8 +318,7 @@ export function CheckoutsAdmin({ links, funis }: { links: Link[]; funis: Funil[]
   );
 }
 
-type Afiliado = { id: number; nome: string | null; email: string; codigo: string; codigo_perfectpay: string | null; ativo: boolean; dominios: number };
-
+type Afiliado = { id: number; nome: string | null; email: string; ativo: boolean; dominios: number; codigos: number; funis: number };
 export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
   const router = useRouter();
   const [erro, setErro] = useState("");
@@ -249,7 +332,7 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || d.ok === false) {
-      setErro(d.motivo === "duplicado" ? "Código ou e-mail já cadastrado." : "Não foi possível salvar o afiliado.");
+      setErro(d.motivo === "duplicado" ? "E-mail já cadastrado." : "Não foi possível salvar o afiliado.");
       return;
     }
     router.refresh();
@@ -258,6 +341,11 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
   return (
     <div className="cartao">
       <h2>Cadastrar afiliado</h2>
+      <p className="dica">
+        Só nome, e-mail e senha. O código de comissão não é pedido aqui: ele pertence ao checkout, não à pessoa — a
+        PerfectPay emite um código por produto. Depois de cadastrar, libere os produtos e informe o código de cada
+        checkout na tela do afiliado.
+      </p>
       <Erro msg={erro} />
       <form
         onSubmit={(e) => {
@@ -266,8 +354,6 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
           chamar({
             nome: f.get("nome"),
             email: f.get("email"),
-            codigo: f.get("codigo"),
-            codigo_perfectpay: f.get("codigo_perfectpay"),
             senha: f.get("senha"),
           });
           e.currentTarget.reset();
@@ -275,16 +361,10 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
       >
         <div className="form-linha">
           <label className="campo">Nome
-            <input name="nome" placeholder="Maria Silva" />
+            <input name="nome" required placeholder="Maria Silva" />
           </label>
           <label className="campo">E-mail de acesso
             <input name="email" type="email" required />
-          </label>
-          <label className="campo">Código (Paggins)
-            <input name="codigo" required placeholder="AFF123" />
-          </label>
-          <label className="campo">Código PerfectPay
-            <input name="codigo_perfectpay" placeholder="PPA12345" />
           </label>
           <label className="campo">Senha do painel
             <input name="senha" type="password" required minLength={6} />
@@ -298,25 +378,25 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
       <div className="tabela-wrap" style={{ marginTop: 18 }}>
         <table className="tabela">
           <thead>
-            <tr><th>Código</th><th>Nome</th><th>E-mail</th><th>PerfectPay</th><th>Domínios</th><th>Ativo</th><th></th></tr>
+            <tr><th>Nome</th><th>E-mail</th><th>Produtos liberados</th><th>Códigos</th><th>Domínios</th><th>Ativo</th><th></th></tr>
           </thead>
           <tbody>
             {afiliados.length === 0 ? (
               <tr><td colSpan={7} style={{ color: "var(--mudo)" }}>Nenhum afiliado cadastrado.</td></tr>
             ) : afiliados.map((a) => (
               <tr key={a.id}>
-                <td className="mono">{a.codigo}</td>
                 <td>{a.nome || "-"}</td>
                 <td>{a.email}</td>
-                <td className="mono">{a.codigo_perfectpay || "-"}</td>
+                <td>{a.funis}</td>
+                <td>{a.codigos}</td>
                 <td>{a.dominios}</td>
                 <td>{a.ativo ? <span className="selo ok">sim</span> : <span className="selo">não</span>}</td>
                 <td>
-                  <Link className="btn pequeno" href={`/admin/afiliados/${a.id}`}>Códigos</Link>{" "}
+                  <Link className="btn pequeno ok" href={`/admin/afiliados/${a.id}`}>Abrir / atribuir</Link>{" "}
                   <button
                     className="btn pequeno perigo"
                     onClick={() => {
-                      if (confirm(`Remover o afiliado ${a.codigo}?`)) chamar({ remover: true, id: a.id, codigo: a.codigo });
+                      if (confirm(`Remover o afiliado ${a.nome || a.email}?`)) chamar({ remover: true, id: a.id });
                     }}
                   >
                     Remover
@@ -327,224 +407,6 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
           </tbody>
         </table>
       </div>
-    </div>
-  );
-}
-
-type CodigoSlot = { id: number; funil: string; idioma: string; slot: string; plataforma: string; codigo: string; upsell: boolean };
-type Buraco = { funil: string; idioma: string; slot: string; plataforma: string; upsell: boolean };
-type SlotCadastrado = { funil: string; idioma: string; slot: string; link: string; upsell: boolean; plataforma: string };
-type Liberacao = { id: string; nome: string; ativo: boolean; idiomas: string[]; liberado: boolean };
-
-/**
- * Funil como produto: o que este afiliado pode vender.
- *
- * O gateway checa a linha daqui antes de devolver checkout. Sem liberação, o
- * afiliado recebe 403 mesmo com código cadastrado — é o que impede o funil de
- * vazar para quem o produtor não autorizou.
- */
-export function AfiliadoFunis({ afiliadoId, funis }: { afiliadoId: number; funis: Liberacao[] }) {
-  const router = useRouter();
-  const [erro, setErro] = useState("");
-  const [lista, setLista] = useState(funis);
-
-  async function alternar(funil: string, liberado: boolean) {
-    setErro("");
-    const r = await fetch("/api/admin/afiliados/funis", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ afiliadoId, funil, liberado }),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.ok === false) {
-      setErro("Não foi possível alterar a liberação.");
-      return;
-    }
-    setLista(d.funis || lista);
-    router.refresh();
-  }
-
-  return (
-    <div className="cartao">
-      <h2>Produtos liberados</h2>
-      <p className="dica">
-        O funil só vende para quem está liberado aqui. Revogar não apaga os códigos: só fecha a porta e o gateway
-        devolve <span className="mono">funil_nao_liberado</span>.
-      </p>
-      <Erro msg={erro} />
-      <div className="tabela-wrap">
-        <table className="tabela">
-          <thead>
-            <tr><th>Funil</th><th>Idiomas</th><th>Situação do funil</th><th>Liberado</th><th></th></tr>
-          </thead>
-          <tbody>
-            {lista.length === 0 ? (
-              <tr><td colSpan={5} style={{ color: "var(--mudo)" }}>Nenhum funil cadastrado pelo admin ainda.</td></tr>
-            ) : lista.map((f) => (
-              <tr key={f.id}>
-                <td className="mono">{f.id}</td>
-                <td className="mono">{f.idiomas.length ? f.idiomas.join(", ") : "—"}</td>
-                <td>{f.ativo ? <span className="selo ok">ativo</span> : <span className="selo">inativo</span>}</td>
-                <td>{f.liberado ? <span className="selo ok">sim</span> : <span className="selo">não</span>}</td>
-                <td>
-                  <button
-                    className={`btn pequeno ${f.liberado ? "perigo" : "ok"}`}
-                    onClick={() => alternar(f.id, !f.liberado)}
-                  >
-                    {f.liberado ? "Revogar" : "Liberar"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-/**
- * Códigos por produto do afiliado.
- *
- * A grade mostra TODO slot que tem checkout cadastrado, não só o que já tem
- * código: slot vazio é a informação que importa. Upsell sem código próprio sai
- * com o código do front e a PerfectPay não credita o produto — a venda vira
- * tráfego do produtor, sem erro em lugar nenhum.
- */
-export function AfiliadoCodigos({
-  afiliadoId,
-  codigos,
-  buracos,
-  slots,
-}: {
-  afiliadoId: number;
-  codigos: CodigoSlot[];
-  buracos: Buraco[];
-  slots: SlotCadastrado[];
-}) {
-  const router = useRouter();
-  const [erro, setErro] = useState("");
-  const [msg, setMsg] = useState("");
-  const [form, setForm] = useState({ funil: "", idioma: "en", slot: "front", codigo: "" });
-
-  async function chamar(payload: Record<string, unknown>, sucesso = "") {
-    setErro("");
-    setMsg("");
-    const r = await fetch("/api/admin/afiliados/codigos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ afiliadoId, ...payload }),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.ok === false) {
-      setErro(
-        d.motivo === "em_uso"
-          ? "Esse código já pertence a outro afiliado."
-          : d.motivo === "formato"
-            ? "Código inválido: use PPA… (PerfectPay) ou o formato Paggins."
-            : "Não foi possível salvar.",
-      );
-      return;
-    }
-    setMsg(sucesso);
-    router.refresh();
-  }
-
-  const tem = new Map(codigos.map((c) => [`${c.funil}|${c.idioma}|${c.slot}`, c]));
-
-  return (
-    <div className="cartao">
-      <p className="dica">
-        Um código por produto. O <b>front</b> e cada <b>upsell</b> têm código próprio na PerfectPay — usar o do front no
-        upsell faz a venda entrar como tráfego do produtor.
-      </p>
-
-      <Erro msg={erro} />
-      {msg ? <div className="alerta ok">{msg}</div> : null}
-
-      <div className="tabela-wrap">
-        <table className="tabela">
-          <thead>
-            <tr><th>Funil</th><th>Idioma</th><th>Produto</th><th>Plataforma</th><th>Código</th><th>Estado</th><th></th></tr>
-          </thead>
-          <tbody>
-            {slots.length === 0 ? (
-              <tr><td colSpan={7} style={{ color: "var(--mudo)" }}>Nenhum checkout cadastrado ainda.</td></tr>
-            ) : slots.map((s) => {
-              const c = tem.get(`${s.funil}|${s.idioma}|${s.slot}`);
-              return (
-                <tr key={`${s.funil}|${s.idioma}|${s.slot}`}>
-                  <td>{s.funil}</td>
-                  <td>{s.idioma}</td>
-                  <td>
-                    {s.slot}
-                    {s.upsell ? <span className="selo" style={{ marginLeft: 6 }}>upsell</span> : null}
-                  </td>
-                  <td>{c?.plataforma || s.plataforma || "-"}</td>
-                  <td className="mono">{c?.codigo || "—"}</td>
-                  <td>
-                    {c ? (
-                      <span className="selo ok">ok</span>
-                    ) : s.upsell ? (
-                      <span className="selo perigo">vazio</span>
-                    ) : (
-                      <span className="selo">vazio</span>
-                    )}
-                  </td>
-                  <td style={{ display: "flex", gap: 6 }}>
-                    <button
-                      className="btn pequeno"
-                      onClick={() => setForm({ funil: s.funil, idioma: s.idioma, slot: s.slot, codigo: c?.codigo || "" })}
-                    >
-                      Definir
-                    </button>
-                    {c ? (
-                      <button className="btn pequeno perigo" onClick={() => chamar({ remover: true, id: c.id }, "Código removido.")}>
-                        Tirar
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-            {buracos.filter((b) => b.upsell).length ? (
-              <tr>
-                <td colSpan={7} style={{ color: "var(--mudo)" }}>
-                  {buracos.filter((b) => b.upsell).length} upsell(s) sem código — upsell vazio vende com o código do
-                  front e a plataforma pode não creditar.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
-
-      <form
-        className="form-linha"
-        style={{ marginTop: 16 }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!form.funil || !form.codigo) {
-            setErro("Escolha o funil e informe o código.");
-            return;
-          }
-          chamar(form, "Código salvo.");
-          setForm({ ...form, codigo: "" });
-        }}
-      >
-        <label className="campo">Funil
-          <input value={form.funil} onChange={(e) => setForm({ ...form, funil: e.target.value })} placeholder="insta" required />
-        </label>
-        <label className="campo">Idioma
-          <input value={form.idioma} onChange={(e) => setForm({ ...form, idioma: e.target.value })} placeholder="en" required />
-        </label>
-        <label className="campo">Produto
-          <input value={form.slot} onChange={(e) => setForm({ ...form, slot: e.target.value })} placeholder="front, up1..." required />
-        </label>
-        <label className="campo">Código (PPA… ou Paggins)
-          <input value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} placeholder="PPA269L5" required />
-        </label>
-        <button className="btn" type="submit">Salvar</button>
-      </form>
     </div>
   );
 }
