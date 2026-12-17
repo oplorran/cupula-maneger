@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AfiliadoCodigos } from "@/components/AdminForms";
+import { AfiliadoCodigos, AfiliadoFunis } from "@/components/AdminForms";
 import { buracos, ehUpsell, listarCodigos } from "@/lib/afiliado-codigos";
+import { liberacoesDoAfiliado } from "@/lib/afiliado-funis";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -22,7 +23,11 @@ export default async function AdminAfiliadoPage({ params }: { params: Promise<{ 
   if (!af[0]) notFound();
 
   const a = af[0];
-  const [codigos, faltando] = await Promise.all([listarCodigos(id), buracos(id)]);
+  const [codigos, faltando, liberacoes] = await Promise.all([
+    listarCodigos(id),
+    buracos(id),
+    liberacoesDoAfiliado(id),
+  ]);
 
   // Slots que TÊM checkout cadastrado viram a grade completa: o que falta
   // aparece aqui como buraco, não como ausência silenciosa.
@@ -42,6 +47,8 @@ export default async function AdminAfiliadoPage({ params }: { params: Promise<{ 
         </div>
         <Link className="btn" href="/admin/afiliados">Voltar</Link>
       </div>
+
+      <AfiliadoFunis afiliadoId={Number(a.id)} funis={liberacoes} />
 
       <AfiliadoCodigos
         afiliadoId={Number(a.id)}

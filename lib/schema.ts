@@ -67,6 +67,10 @@ async function criar() {
     );
     CREATE INDEX IF NOT EXISTS funis_ordem_idx ON funis (ordem, nome);
 
+    -- Idiomas que o funil publicou. O gateway só serve idioma desta lista (com
+    -- fallback en): um funil sem o idioma pedido devolvia checkout em en calado.
+    ALTER TABLE funis ADD COLUMN IF NOT EXISTS idiomas text NOT NULL DEFAULT 'en';
+
     CREATE TABLE IF NOT EXISTS checkout_links (
       funil text NOT NULL,
       idioma text NOT NULL DEFAULT 'en',
@@ -86,6 +90,17 @@ async function criar() {
       ativo boolean NOT NULL DEFAULT true,
       criado_em timestamptz NOT NULL DEFAULT now()
     );
+
+    CREATE TABLE IF NOT EXISTS afiliado_funis (
+      id serial PRIMARY KEY,
+      afiliado_id integer NOT NULL REFERENCES afiliados(id) ON DELETE CASCADE,
+      funil text NOT NULL REFERENCES funis(id) ON DELETE CASCADE,
+      liberado boolean NOT NULL DEFAULT true,
+      criado_em timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (afiliado_id, funil)
+    );
+    CREATE INDEX IF NOT EXISTS afiliado_funis_afiliado_idx ON afiliado_funis (afiliado_id);
+    CREATE INDEX IF NOT EXISTS afiliado_funis_funil_idx ON afiliado_funis (funil);
 
     CREATE TABLE IF NOT EXISTS afiliado_dominios (
       id serial PRIMARY KEY,

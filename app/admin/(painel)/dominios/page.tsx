@@ -17,8 +17,8 @@ export default async function AdminDominiosPage() {
             (pixel_token IS NOT NULL AND pixel_token <> '') AS pixel_token_salvo, funil, para_afiliados
        FROM dominios_sistema ORDER BY id`,
   );
-  const funis = await sql<{ id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number }>(
-    `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem FROM funis ORDER BY ordem, nome`,
+  const funis = await sql<{ id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string }>(
+    `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem, idiomas FROM funis ORDER BY ordem, nome`,
   );
   const dominios = rows.map((r) => ({
     id: Number(r.id),

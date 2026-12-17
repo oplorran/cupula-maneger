@@ -12,8 +12,8 @@ export default async function AdminCheckoutsPage() {
   await garantirSchema();
   const [links, funis] = await Promise.all([
     listarCheckoutLinks(),
-    sql<{ id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number }>(
-      `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem FROM funis ORDER BY ordem, nome`,
+    sql<{ id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string }>(
+      `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem, idiomas FROM funis ORDER BY ordem, nome`,
     ),
   ]);
   return (

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-type Funil = { id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number };
+type Funil = { id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string };
 
 function Erro({ msg }: { msg: string }) {
   if (!msg) return null;
@@ -25,7 +25,11 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || d.ok === false) {
-      setErro("Não foi possível salvar. Confira os dados (id sem espaços).");
+      setErro(
+        d.motivo === "sem_site"
+          ? "Informe o site na Cúpula ou a URL base: o manager não cria o site, só aponta para ele."
+          : "Não foi possível salvar. Confira os dados (id sem espaços).",
+      );
       return;
     }
     setEditando(null);
@@ -47,6 +51,7 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
             projeto: f.get("projeto"),
             site_cupula: f.get("site_cupula"),
             base_url: f.get("base_url"),
+            idiomas: f.get("idiomas"),
             ativo: f.get("ativo") === "1",
             ordem: Number(f.get("ordem") || 0),
           });
@@ -70,6 +75,9 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
           <label className="campo">URL base
             <input name="base_url" defaultValue={editando?.base_url || ""} placeholder="https://whatsapp.cupulaserver.online" />
           </label>
+          <label className="campo">Idiomas publicados
+            <input name="idiomas" defaultValue={editando?.idiomas || "en"} placeholder="en,es,pt" />
+          </label>
           <label className="campo">Ordem
             <input name="ordem" type="number" defaultValue={editando?.ordem ?? 0} />
           </label>
@@ -89,11 +97,11 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
       <div className="tabela-wrap" style={{ marginTop: 18 }}>
         <table className="tabela">
           <thead>
-            <tr><th>Id</th><th>Nome</th><th>Projeto</th><th>Site Cúpula</th><th>URL base</th><th>Ativo</th><th></th></tr>
+            <tr><th>Id</th><th>Nome</th><th>Projeto</th><th>Site Cúpula</th><th>URL base</th><th>Idiomas</th><th>Ativo</th><th></th></tr>
           </thead>
           <tbody>
             {funis.length === 0 ? (
-              <tr><td colSpan={7} style={{ color: "var(--mudo)" }}>Nenhum funil cadastrado.</td></tr>
+              <tr><td colSpan={8} style={{ color: "var(--mudo)" }}>Nenhum funil cadastrado.</td></tr>
             ) : funis.map((f) => (
               <tr key={f.id}>
                 <td className="mono">{f.id}</td>
@@ -101,6 +109,7 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
                 <td>{f.projeto || "-"}</td>
                 <td>{f.site_cupula || "-"}</td>
                 <td className="mono quebra">{f.base_url || "-"}</td>
+                <td className="mono">{f.idiomas || "en"}</td>
                 <td>{f.ativo ? <span className="selo ok">sim</span> : <span className="selo">não</span>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   <button className="btn pequeno" onClick={() => setEditando(f)}>Editar</button>{" "}
@@ -325,7 +334,74 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
 type CodigoSlot = { id: number; funil: string; idioma: string; slot: string; plataforma: string; codigo: string; upsell: boolean };
 type Buraco = { funil: string; idioma: string; slot: string; plataforma: string; upsell: boolean };
 type SlotCadastrado = { funil: string; idioma: string; slot: string; link: string; upsell: boolean; plataforma: string };
+type Liberacao = { id: string; nome: string; ativo: boolean; idiomas: string[]; liberado: boolean };
 
+/**
+ * Funil como produto: o que este afiliado pode vender.
+ *
+ * O gateway checa a linha daqui antes de devolver checkout. Sem liberação, o
+ * afiliado recebe 403 mesmo com código cadastrado — é o que impede o funil de
+ * vazar para quem o produtor não autorizou.
+ */
+export function AfiliadoFunis({ afiliadoId, funis }: { afiliadoId: number; funis: Liberacao[] }) {
+  const router = useRouter();
+  const [erro, setErro] = useState("");
+  const [lista, setLista] = useState(funis);
+
+  async function alternar(funil: string, liberado: boolean) {
+    setErro("");
+    const r = await fetch("/api/admin/afiliados/funis", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ afiliadoId, funil, liberado }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      setErro("Não foi possível alterar a liberação.");
+      return;
+    }
+    setLista(d.funis || lista);
+    router.refresh();
+  }
+
+  return (
+    <div className="cartao">
+      <h2>Produtos liberados</h2>
+      <p className="dica">
+        O funil só vende para quem está liberado aqui. Revogar não apaga os códigos: só fecha a porta e o gateway
+        devolve <span className="mono">funil_nao_liberado</span>.
+      </p>
+      <Erro msg={erro} />
+      <div className="tabela-wrap">
+        <table className="tabela">
+          <thead>
+            <tr><th>Funil</th><th>Idiomas</th><th>Situação do funil</th><th>Liberado</th><th></th></tr>
+          </thead>
+          <tbody>
+            {lista.length === 0 ? (
+              <tr><td colSpan={5} style={{ color: "var(--mudo)" }}>Nenhum funil cadastrado pelo admin ainda.</td></tr>
+            ) : lista.map((f) => (
+              <tr key={f.id}>
+                <td className="mono">{f.id}</td>
+                <td className="mono">{f.idiomas.length ? f.idiomas.join(", ") : "—"}</td>
+                <td>{f.ativo ? <span className="selo ok">ativo</span> : <span className="selo">inativo</span>}</td>
+                <td>{f.liberado ? <span className="selo ok">sim</span> : <span className="selo">não</span>}</td>
+                <td>
+                  <button
+                    className={`btn pequeno ${f.liberado ? "perigo" : "ok"}`}
+                    onClick={() => alternar(f.id, !f.liberado)}
+                  >
+                    {f.liberado ? "Revogar" : "Liberar"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 /**
  * Códigos por produto do afiliado.
  *

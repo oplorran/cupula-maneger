@@ -135,8 +135,21 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
 }
 
 type Checkout = { funil: string; idioma: string; produto: string; link: string; plataforma: string; parametro: string };
+type Entrada = { funil: string; nome: string; idioma: string; url: string };
 
-export function AfiliadoLinks({ codigo, checkouts, baseUrl }: { codigo: string; checkouts: Checkout[]; baseUrl: string }) {
+export function AfiliadoLinks({
+  codigo,
+  checkouts,
+  baseUrl,
+  entradas,
+  funisLiberados,
+}: {
+  codigo: string;
+  checkouts: Checkout[];
+  baseUrl: string;
+  entradas: Entrada[];
+  funisLiberados: number;
+}) {
   const [copiado, setCopiado] = useState("");
 
   function copiar(texto: string) {
@@ -146,6 +159,19 @@ export function AfiliadoLinks({ codigo, checkouts, baseUrl }: { codigo: string; 
   }
 
   const funis = Array.from(new Set(checkouts.map((c) => c.funil)));
+  const entradaDe = (funil: string, idioma: string) =>
+    entradas.find((e) => e.funil === funil && e.idioma === idioma)?.url || "";
+
+  if (funisLiberados === 0) {
+    return (
+      <div className="cartao">
+        <h2>Meus produtos</h2>
+        <p className="dica" style={{ marginBottom: 0 }}>
+          Nenhum funil liberado para você ainda. O administrador libera o funil como produto e ele aparece aqui.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -156,30 +182,34 @@ export function AfiliadoLinks({ codigo, checkouts, baseUrl }: { codigo: string; 
           <button className="btn pequeno" onClick={() => copiar(codigo)}>{copiado === codigo ? "Copiado!" : "Copiar"}</button>
         </div>
         <p style={{ color: "var(--mudo)", fontSize: 12.5, marginBottom: 0 }}>
-          O link de cada checkout já sai com o seu código no parâmetro certo da plataforma (aff na Paggins, ref+src na PerfectPay).
+          O <b>link de entrada</b> é o que você divulga: ele abre a página já com o seu código. O link por produto
+          abaixo serve para testar cada checkout; nele o código já sai no parâmetro certo da plataforma (aff na
+          Paggins, ref+src na PerfectPay).
         </p>
       </div>
 
       {funis.map((f) => (
         <div className="cartao" key={f}>
-          <h2>Links — {f} <span className="mono" style={{ fontWeight: 400, color: "var(--mudo)" }}>· base {baseUrl}</span></h2>
+          <h2>{f}</h2>
           <div className="tabela-wrap">
             <table className="tabela">
               <thead>
-                <tr><th>Idioma</th><th>Produto</th><th>Checkout</th><th>Parâmetro</th><th></th></tr>
+                <tr><th>Idioma</th><th>Produto</th><th>Link de entrada (divulgar)</th><th>Parâmetro</th><th></th></tr>
               </thead>
               <tbody>
                 {checkouts.filter((c) => c.funil === f).map((c) => {
                   const url = `${baseUrl}/api/checkout/gateway?funil=${encodeURIComponent(c.funil)}&idioma=${encodeURIComponent(c.idioma)}&slot=${encodeURIComponent(c.produto)}&aff=${encodeURIComponent(codigo)}`;
+                  const entrada = entradaDe(c.funil, c.idioma);
                   return (
                     <tr key={`${c.funil}|${c.idioma}|${c.produto}`}>
                       <td>{c.idioma}</td>
                       <td>{c.produto}</td>
-                      <td className="mono quebra" style={{ maxWidth: 300 }}>{c.link || "-"}</td>
+                      <td className="mono quebra" style={{ maxWidth: 320 }}>{entrada || <span style={{ color: "var(--mudo)" }}>sem site cadastrado</span>}</td>
                       <td className="mono">{c.parametro}</td>
                       <td style={{ whiteSpace: "nowrap" }}>
-                        <button className="btn pequeno" onClick={() => copiar(url)}>{copiado === url ? "Copiado!" : "Copiar link"}</button>{" "}
-                        <a className="btn pequeno" href={url} target="_blank" rel="noreferrer">Abrir</a>
+                        {entrada ? <button className="btn pequeno" onClick={() => copiar(entrada)}>{copiado === entrada ? "Copiado!" : "Copiar"}</button> : null}{" "}
+                        <button className="btn pequeno" onClick={() => copiar(url)}>{copiado === url ? "Copiado!" : "Testar"}</button>{" "}
+                        <a className="btn pequeno" href={entrada || url} target="_blank" rel="noreferrer">Abrir</a>
                       </td>
                     </tr>
                   );
@@ -196,7 +226,7 @@ export function AfiliadoLinks({ codigo, checkouts, baseUrl }: { codigo: string; 
   );
 }
 
-export function TesteCheckout({ funis }: { funis: Funil[] }) {
+export function TesteCheckout({ funis, codigo }: { funis: Funil[]; codigo: string }) {
   const [host, setHost] = useState("");
   const [funil, setFunil] = useState(funis[0]?.id || "");
   const [idioma, setIdioma] = useState("en");
@@ -204,15 +234,24 @@ export function TesteCheckout({ funis }: { funis: Funil[] }) {
   const [res, setRes] = useState("");
   const [carregando, setCarregando] = useState(false);
 
+  const motivos: Record<string, string> = {
+    funil_indisponivel: "Funil desligado ou fora do catálogo.",
+    idioma_indisponivel: "O funil não publicou esse idioma.",
+    funil_nao_liberado: "Esse funil não está liberado para você.",
+    afiliado_desconhecido: "Código de afiliado não encontrado.",
+    codigo_do_slot: "Você não tem código próprio neste produto — peça ao administrador.",
+    checkout_nao_encontrado: "O administrador não cadastrou checkout para este produto.",
+  };
+
   async function testar() {
     setCarregando(true);
     setRes("");
     try {
-      const url = `/api/checkout/gateway?funil=${encodeURIComponent(funil)}&idioma=${encodeURIComponent(idioma)}&slot=${encodeURIComponent(slot)}`;
+      const url = `/api/checkout/gateway?funil=${encodeURIComponent(funil)}&idioma=${encodeURIComponent(idioma)}&slot=${encodeURIComponent(slot)}&aff=${encodeURIComponent(codigo)}`;
       const r = await fetch(url);
       const d = await r.json();
       const partes: string[] = [];
-      partes.push(d.ok ? `Checkout resolvido: ${d.url}` : `Erro: ${d.motivo}`);
+      partes.push(d.ok ? `Checkout resolvido: ${d.url}` : `${motivos[String(d.motivo)] || d.motivo}`);
       if (host) {
         const rp = await fetch(`/api/pixel?host=${encodeURIComponent(host)}`);
         const dp = await rp.json();
@@ -229,7 +268,8 @@ export function TesteCheckout({ funis }: { funis: Funil[] }) {
     <div className="cartao">
       <h2>Robô de teste rápido (CS-004)</h2>
       <p style={{ color: "var(--mudo)", fontSize: 12.5, marginTop: 0 }}>
-        Confere o protocolo de integração: o checkout do funil (funil/idioma/slot) e o pixel do seu domínio.
+        Confere o protocolo de integração com o seu código: o checkout do funil (funil/idioma/produto) e o pixel do
+        seu domínio.
       </p>
       <div className="form-linha">
         <label className="campo">Domínio (opcional)

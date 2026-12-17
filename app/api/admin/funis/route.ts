@@ -10,7 +10,7 @@ export async function GET() {
   try {
     await garantirSchema();
     const funis = await sql(
-      `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem, criado_em FROM funis ORDER BY ordem, nome`,
+      `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem, idiomas, criado_em FROM funis ORDER BY ordem, nome`,
     );
     return NextResponse.json({ ok: true, funis });
   } catch {
@@ -24,28 +24,56 @@ export async function POST(req: Request) {
   try {
     await garantirSchema();
     if (b.remover) {
-      await sql(`DELETE FROM funis WHERE id = $1`, [String(b.id || "")]);
-      return NextResponse.json({ ok: true });
+      const id = String(b.id || "");
+      // O manager não apaga o site, mas apagar o funil daqui deixa checkouts e
+      // liberações órfãos, e o gateway passa a responder `funil_indisponivel`.
+      const refs = await sql<{ checkouts: number; liberacoes: number }>(
+        `SELECT (SELECT count(*) FROM checkout_links WHERE funil = $1)::int AS checkouts,
+                (SELECT count(*) FROM afiliado_funis WHERE funil = $1)::int AS liberacoes`,
+        [id],
+      );
+      await sql(`DELETE FROM funis WHERE id = $1`, [id]);
+      return NextResponse.json({ ok: true, orfaos: refs[0] });
     }
     const id = String(b.id || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
     const nome = String(b.nome || "").trim();
     if (!id || !nome) return NextResponse.json({ ok: false, motivo: "dados" }, { status: 400 });
+    const baseUrl = String(b.base_url || "").trim();
+    const siteCupula = String(b.site_cupula || "").trim() || null;
+
+    // O manager não cria o site, então o funil sem site não tem onde rodar: o
+    // afiliado não teria link de entrada para divulgar.
+    if (!baseUrl && !siteCupula) return NextResponse.json({ ok: false, motivo: "sem_site" }, { status: 400 });
+
+    // Idiomas publicados: normalizados e sem repetição. Vazio volta para 'en',
+    // que é o mínimo que o funil precisa para o gateway servir.
+    const idiomas = Array.from(
+      new Set(
+        String(b.idiomas || "en")
+          .split(",")
+          .map((i) => i.trim().toLowerCase().replace(/[^a-z-]/g, ""))
+          .filter(Boolean),
+      ),
+    );
+    if (!idiomas.length) idiomas.push("en");
+
     const rows = await sql(
-      `INSERT INTO funis (id, nome, projeto, site_cupula, base_url, ativo, ordem)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
+      `INSERT INTO funis (id, nome, projeto, site_cupula, base_url, ativo, ordem, idiomas)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT (id) DO UPDATE SET
          nome = EXCLUDED.nome, projeto = EXCLUDED.projeto, site_cupula = EXCLUDED.site_cupula,
          base_url = EXCLUDED.base_url, ativo = EXCLUDED.ativo, ordem = EXCLUDED.ordem,
-         atualizado_em = now()
-       RETURNING id, nome, projeto, site_cupula, base_url, ativo, ordem`,
+         idiomas = EXCLUDED.idiomas, atualizado_em = now()
+       RETURNING id, nome, projeto, site_cupula, base_url, ativo, ordem, idiomas`,
       [
         id,
         nome,
         String(b.projeto || "").trim(),
-        String(b.site_cupula || "").trim() || null,
-        String(b.base_url || "").trim(),
+        siteCupula,
+        baseUrl,
         b.ativo === undefined ? true : Boolean(b.ativo),
         Number(b.ordem || 0) || 0,
+        idiomas.join(","),
       ],
     );
     return NextResponse.json({ ok: true, funil: rows[0] });

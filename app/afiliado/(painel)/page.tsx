@@ -1,5 +1,6 @@
 import { AfiliadoDominios, AfiliadoLinks, TesteCheckout } from "@/components/AfiliadoDominios";
 import { sessaoAfiliado } from "@/lib/auth";
+import { funisDoAfiliado, linkDeEntrada } from "@/lib/afiliado-funis";
 import { listarCheckoutLinks } from "@/lib/checkout-mapa";
 import { decifrar } from "@/lib/cripto";
 import { sql } from "@/lib/db";
@@ -14,9 +15,12 @@ export default async function AfiliadoHome() {
   await garantirSchema();
   const af = await sql<{ id: number; codigo: string }>(`SELECT id, codigo FROM afiliados WHERE codigo = $1 LIMIT 1`, [s.codigo || ""]);
   const afiliado = af[0];
-  const funis = await sql<{ id: string; nome: string; base_url: string }>(
-    `SELECT id, nome, base_url FROM funis WHERE ativo = true ORDER BY ordem, nome`,
-  );
+
+  // Só os funis liberados para ele: é o catálogo de produtos dele, não o site
+  // inteiro do produtor.
+  const funis = afiliado ? await funisDoAfiliado(afiliado.id) : [];
+  const liberados = new Set(funis.map((f) => f.id));
+
   const rows = afiliado
     ? await sql<{
         id: number; host: string; funil: string; status: string; cupula_id: string | null;
@@ -28,7 +32,10 @@ export default async function AfiliadoHome() {
         [afiliado.id],
       )
     : [];
-  const checkouts = await listarCheckoutLinks();
+
+  // Checkout só de funil liberado: cadastro de outro funil não é oferta dele.
+  const checkouts = (await listarCheckoutLinks()).filter((c) => liberados.has(c.funil));
+
   const baseUrl = process.env.CUPULA_SITE_SLUG
     ? `https://${process.env.CUPULA_SITE_SLUG}.cupulaserver.online`
     : "https://cupula-manager.cupulaserver.online";
@@ -38,7 +45,7 @@ export default async function AfiliadoHome() {
       <div className="titulo-pagina">
         <div>
           <h1>Painel do afiliado</h1>
-          <div className="sub">Domínios, pixels e links de checkout</div>
+          <div className="sub">Produtos liberados, links, domínios e pixels</div>
         </div>
       </div>
 
@@ -55,12 +62,25 @@ export default async function AfiliadoHome() {
           pixelTokenSalvo: Boolean(decifrar(r.pixel_token || "")),
           tiktokId: r.tiktok_pixel_id || "",
         }))}
-        funis={funis}
+        funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url }))}
       />
 
-      <AfiliadoLinks codigo={s.codigo || ""} checkouts={checkouts} baseUrl={baseUrl} />
+      <AfiliadoLinks
+        codigo={s.codigo || ""}
+        checkouts={checkouts}
+        baseUrl={baseUrl}
+        entradas={funis.flatMap((f) =>
+          f.idiomas.map((idioma) => ({
+            funil: f.id,
+            nome: f.nome,
+            idioma,
+            url: linkDeEntrada(f.base_url, idioma, s.codigo || ""),
+          })),
+        )}
+        funisLiberados={funis.length}
+      />
 
-      <TesteCheckout funis={funis} />
+      <TesteCheckout funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url }))} codigo={s.codigo || ""} />
     </>
   );
 }

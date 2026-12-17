@@ -13,8 +13,8 @@ export default async function AdminPixelsPage() {
   const rows = await sql<{ funil: string; idioma: string; pixel_id: string; pixel_token: string; nome: string | null }>(
     `SELECT funil, idioma, pixel_id, pixel_token, nome FROM pixel_produtor ORDER BY funil, idioma`,
   );
-  const funis = await sql<{ id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number }>(
-    `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem FROM funis ORDER BY ordem, nome`,
+  const funis = await sql<{ id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string }>(
+    `SELECT id, nome, projeto, site_cupula, base_url, ativo, ordem, idiomas FROM funis ORDER BY ordem, nome`,
   );
   return (
     <>
