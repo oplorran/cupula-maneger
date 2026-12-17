@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { linkDoCheckout } from "@/lib/checkout-mapa";
+import { codigoParaSlot, ehUpsell, normalizarSlot } from "@/lib/afiliado-codigos";
 import { aplicarCodigo, plataformaDoLink } from "@/lib/plataforma";
 import { garantirSchema } from "@/lib/schema";
 
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   const u = new URL(req.url);
   const funil = String(u.searchParams.get("funil") || "").trim().toLowerCase();
   const idioma = String(u.searchParams.get("idioma") || "en").trim().toLowerCase() || "en";
-  const slot = String(u.searchParams.get("slot") || u.searchParams.get("produto") || "front").trim().toLowerCase();
+  const slot = normalizarSlot(u.searchParams.get("slot") || u.searchParams.get("produto") || "front");
   const aff = String(u.searchParams.get("aff") || u.searchParams.get("ref") || "").trim();
   const upsell = u.searchParams.get("upsell") === "1";
 
@@ -36,20 +37,43 @@ export async function GET(req: Request) {
   }
 
   let codigo = "";
+  let origemCodigo = "nenhum";
   if (aff) {
-    const rows = await sql<{ codigo: string; codigo_perfectpay: string | null }>(
-      `SELECT codigo, codigo_perfectpay FROM afiliados WHERE codigo = $1 AND ativo = true LIMIT 1`,
-      [aff.toUpperCase()],
+    // O afiliado pode ser identificado por QUALQUER código dele (front, upsell,
+    // PerfectPay ou Paggins): o link do funil carrega o código do produto dele,
+    // e o painel e o anúncio espalham o do front. Procurar só na coluna do
+    // cadastro deixava o resto sem atribuição — a venda caía como tráfego do
+    // produtor, sem erro visível.
+    const alvo = aff.toUpperCase();
+    const rows = await sql<{ id: number }>(
+      `SELECT a.id FROM afiliados a
+        WHERE a.ativo = true
+          AND (a.codigo = $1 OR a.codigo_perfectpay = $1
+               OR EXISTS (SELECT 1 FROM afiliado_codigos ac
+                           WHERE ac.afiliado_id = a.id AND ac.codigo = $1))
+        LIMIT 1`,
+      [alvo],
     );
     if (rows[0]) {
+      // O código sai do SLOT pedido, não do cadastro: a PerfectPay emite um
+      // código por produto e só credita o daquele produto. Sem código próprio
+      // no slot, cai no coringa do funil/idioma e, por último, no cadastro.
       const plat = plataformaDoLink(linha.link);
-      if (plat === "perfectpay" && rows[0].codigo_perfectpay) codigo = rows[0].codigo_perfectpay;
-      else if (plat === "paggins") codigo = rows[0].codigo;
-      else codigo = rows[0].codigo;
+      if (plat) {
+        const achado = await codigoParaSlot({
+          afiliadoId: Number(rows[0].id),
+          funil,
+          idioma: linha.idioma,
+          slot,
+          plataforma: plat,
+        });
+        codigo = achado.codigo;
+        origemCodigo = achado.origem;
+      }
     }
   }
 
-  const url = codigo ? aplicarCodigo(linha.link, codigo, upsell || slot.startsWith("up")) : linha.link;
+  const url = codigo ? aplicarCodigo(linha.link, codigo, upsell || ehUpsell(slot)) : linha.link;
   const res = NextResponse.json({
     ok: true,
     funil,
@@ -59,6 +83,10 @@ export async function GET(req: Request) {
     plataforma: linha.plataforma,
     parametro: linha.parametro,
     aff_aplicado: Boolean(codigo),
+    // `origem_codigo` diz de onde o código saiu. 'coringa'/'cadastro' em slot
+    // de upsell é aviso: está vendendo com o código do front, que a PerfectPay
+    // pode não creditar naquele produto.
+    origem_codigo: origemCodigo,
     checkout: { funil: linha.funil, idioma: linha.idioma, produto: linha.produto, link: linha.link },
   });
   res.headers.set("Cache-Control", "no-store");

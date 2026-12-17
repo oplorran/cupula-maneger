@@ -107,6 +107,35 @@ async function criar() {
     CREATE INDEX IF NOT EXISTS afiliado_dominios_afiliado_idx ON afiliado_dominios (afiliado_id);
     CREATE INDEX IF NOT EXISTS afiliado_dominios_host_idx ON afiliado_dominios (lower(host));
 
+    -- Código de afiliado POR PRODUTO.
+    --
+    -- A PerfectPay emite um código por produto (front, up1, up2, ...) e o
+    -- checkout dela só credita o código daquele produto. Ter UM código no
+    -- cadastro do afiliado fazia o front e o upsell saírem com o mesmo código:
+    -- a venda do upsell entrava como tráfego do produtor, sem erro visível.
+    --
+    -- Uma linha por (afiliado, funil, idioma, slot), com a plataforma de quem
+    -- emitiu. slot vazio é o coringa do funil/idioma (código único, caso
+    -- Paggins, que usa um código para a conta inteira). O codigo é único dentro
+    -- da plataforma: o mesmo PPA não pertence a duas pessoas.
+    -- O código se repete entre slots do MESMO afiliado (a Paggins usa um código
+    -- para a conta inteira, e o upsell dela é o mesmo do front). Por isso não há
+    -- índice único em (plataforma, codigo): a unicidade de dono é conferida no
+    -- app, que barra código já usado por OUTRO afiliado.
+    CREATE TABLE IF NOT EXISTS afiliado_codigos (
+      id serial PRIMARY KEY,
+      afiliado_id integer NOT NULL REFERENCES afiliados(id) ON DELETE CASCADE,
+      funil text NOT NULL,
+      idioma text NOT NULL DEFAULT 'en',
+      slot text NOT NULL DEFAULT '',
+      plataforma text NOT NULL,
+      codigo text NOT NULL,
+      criado_em timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (afiliado_id, funil, idioma, slot, plataforma)
+    );
+    CREATE INDEX IF NOT EXISTS afiliado_codigos_afiliado_idx ON afiliado_codigos (afiliado_id);
+    CREATE INDEX IF NOT EXISTS afiliado_codigos_codigo_idx ON afiliado_codigos (codigo);
+
     CREATE TABLE IF NOT EXISTS dominios_sistema (
       id serial PRIMARY KEY,
       host text NOT NULL UNIQUE,
@@ -249,8 +278,18 @@ async function criar() {
   `);
 
   await semearAdmin();
-}
 
+  // Leva o código legado do cadastro para `afiliado_codigos` como coringa. Fica
+  // aqui (e não numa rota) porque depende do schema pronto e é idempotente.
+  // Import dinâmico: `afiliado-codigos` importa este módulo de volta.
+  try {
+    const { migrarCodigosLegados } = await import("./afiliado-migracao");
+    await migrarCodigosLegados();
+  } catch (erro) {
+    // Migração não pode impedir o painel de subir; o cadastro legado ainda vale.
+    console.error("[schema] migracao de codigos falhou:", (erro as Error).message);
+  }
+}
 export function garantirSchema() {
   if (!pronto) {
     pronto = criar().catch((erro) => {

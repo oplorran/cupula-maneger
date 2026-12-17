@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -302,6 +303,7 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
                 <td>{a.dominios}</td>
                 <td>{a.ativo ? <span className="selo ok">sim</span> : <span className="selo">não</span>}</td>
                 <td>
+                  <Link className="btn pequeno" href={`/admin/afiliados/${a.id}`}>Códigos</Link>{" "}
                   <button
                     className="btn pequeno perigo"
                     onClick={() => {
@@ -316,6 +318,157 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+type CodigoSlot = { id: number; funil: string; idioma: string; slot: string; plataforma: string; codigo: string; upsell: boolean };
+type Buraco = { funil: string; idioma: string; slot: string; plataforma: string; upsell: boolean };
+type SlotCadastrado = { funil: string; idioma: string; slot: string; link: string; upsell: boolean; plataforma: string };
+
+/**
+ * Códigos por produto do afiliado.
+ *
+ * A grade mostra TODO slot que tem checkout cadastrado, não só o que já tem
+ * código: slot vazio é a informação que importa. Upsell sem código próprio sai
+ * com o código do front e a PerfectPay não credita o produto — a venda vira
+ * tráfego do produtor, sem erro em lugar nenhum.
+ */
+export function AfiliadoCodigos({
+  afiliadoId,
+  codigos,
+  buracos,
+  slots,
+}: {
+  afiliadoId: number;
+  codigos: CodigoSlot[];
+  buracos: Buraco[];
+  slots: SlotCadastrado[];
+}) {
+  const router = useRouter();
+  const [erro, setErro] = useState("");
+  const [msg, setMsg] = useState("");
+  const [form, setForm] = useState({ funil: "", idioma: "en", slot: "front", codigo: "" });
+
+  async function chamar(payload: Record<string, unknown>, sucesso = "") {
+    setErro("");
+    setMsg("");
+    const r = await fetch("/api/admin/afiliados/codigos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ afiliadoId, ...payload }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      setErro(
+        d.motivo === "em_uso"
+          ? "Esse código já pertence a outro afiliado."
+          : d.motivo === "formato"
+            ? "Código inválido: use PPA… (PerfectPay) ou o formato Paggins."
+            : "Não foi possível salvar.",
+      );
+      return;
+    }
+    setMsg(sucesso);
+    router.refresh();
+  }
+
+  const tem = new Map(codigos.map((c) => [`${c.funil}|${c.idioma}|${c.slot}`, c]));
+
+  return (
+    <div className="cartao">
+      <p className="dica">
+        Um código por produto. O <b>front</b> e cada <b>upsell</b> têm código próprio na PerfectPay — usar o do front no
+        upsell faz a venda entrar como tráfego do produtor.
+      </p>
+
+      <Erro msg={erro} />
+      {msg ? <div className="alerta ok">{msg}</div> : null}
+
+      <div className="tabela-wrap">
+        <table className="tabela">
+          <thead>
+            <tr><th>Funil</th><th>Idioma</th><th>Produto</th><th>Plataforma</th><th>Código</th><th>Estado</th><th></th></tr>
+          </thead>
+          <tbody>
+            {slots.length === 0 ? (
+              <tr><td colSpan={7} style={{ color: "var(--mudo)" }}>Nenhum checkout cadastrado ainda.</td></tr>
+            ) : slots.map((s) => {
+              const c = tem.get(`${s.funil}|${s.idioma}|${s.slot}`);
+              return (
+                <tr key={`${s.funil}|${s.idioma}|${s.slot}`}>
+                  <td>{s.funil}</td>
+                  <td>{s.idioma}</td>
+                  <td>
+                    {s.slot}
+                    {s.upsell ? <span className="selo" style={{ marginLeft: 6 }}>upsell</span> : null}
+                  </td>
+                  <td>{c?.plataforma || s.plataforma || "-"}</td>
+                  <td className="mono">{c?.codigo || "—"}</td>
+                  <td>
+                    {c ? (
+                      <span className="selo ok">ok</span>
+                    ) : s.upsell ? (
+                      <span className="selo perigo">vazio</span>
+                    ) : (
+                      <span className="selo">vazio</span>
+                    )}
+                  </td>
+                  <td style={{ display: "flex", gap: 6 }}>
+                    <button
+                      className="btn pequeno"
+                      onClick={() => setForm({ funil: s.funil, idioma: s.idioma, slot: s.slot, codigo: c?.codigo || "" })}
+                    >
+                      Definir
+                    </button>
+                    {c ? (
+                      <button className="btn pequeno perigo" onClick={() => chamar({ remover: true, id: c.id }, "Código removido.")}>
+                        Tirar
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+            {buracos.filter((b) => b.upsell).length ? (
+              <tr>
+                <td colSpan={7} style={{ color: "var(--mudo)" }}>
+                  {buracos.filter((b) => b.upsell).length} upsell(s) sem código — upsell vazio vende com o código do
+                  front e a plataforma pode não creditar.
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+
+      <form
+        className="form-linha"
+        style={{ marginTop: 16 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!form.funil || !form.codigo) {
+            setErro("Escolha o funil e informe o código.");
+            return;
+          }
+          chamar(form, "Código salvo.");
+          setForm({ ...form, codigo: "" });
+        }}
+      >
+        <label className="campo">Funil
+          <input value={form.funil} onChange={(e) => setForm({ ...form, funil: e.target.value })} placeholder="insta" required />
+        </label>
+        <label className="campo">Idioma
+          <input value={form.idioma} onChange={(e) => setForm({ ...form, idioma: e.target.value })} placeholder="en" required />
+        </label>
+        <label className="campo">Produto
+          <input value={form.slot} onChange={(e) => setForm({ ...form, slot: e.target.value })} placeholder="front, up1..." required />
+        </label>
+        <label className="campo">Código (PPA… ou Paggins)
+          <input value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} placeholder="PPA269L5" required />
+        </label>
+        <button className="btn" type="submit">Salvar</button>
+      </form>
     </div>
   );
 }
