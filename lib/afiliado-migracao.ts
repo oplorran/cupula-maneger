@@ -33,6 +33,18 @@ export async function migrarCodigosLegados(): Promise<number> {
     `SELECT funil, idioma, produto, link FROM checkout_links WHERE link <> ''`,
   );
 
+  // Nome de slot não diz qual produto é: `basic`, `basico` e `completo` do mesmo
+  // idioma podem ser o MESMO checkout, enquanto `business` é outro. Por isso a
+  // cópia do legado segue o LINK, não o nome — no PerfectPay o código é do
+  // produto, e copiá-lo para um link diferente é exatamente a venda que não
+  // credita. Paggins usa um código para a conta inteira e recebe em tudo.
+  const linksDoFront = new Map<string, Set<string>>();
+  for (const c of checkouts) {
+    if (c.produto !== "front") continue;
+    if (!linksDoFront.has(c.funil)) linksDoFront.set(c.funil, new Set());
+    linksDoFront.get(c.funil)!.add(c.link);
+  }
+
   let gravados = 0;
   for (const p of pendentes) {
     const legados: Array<[string, "perfectpay" | "paggins"]> = [];
@@ -45,6 +57,9 @@ export async function migrarCodigosLegados(): Promise<number> {
       const par = legados.find(([, dona]) => dona === plataforma);
       if (!par) continue;
       const [codigo, dona] = par;
+
+      // PerfectPay: só no checkout do mesmo produto do código legado.
+      if (dona === "perfectpay" && !linksDoFront.get(c.funil)?.has(c.link)) continue;
 
       await sql(
         `INSERT INTO afiliado_codigos (afiliado_id, funil, idioma, slot, plataforma, codigo)
