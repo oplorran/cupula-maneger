@@ -4,9 +4,11 @@
  * server.js — modelo compartilhado dos projetos de funil
  * =====================================================
  *
- * Express servindo HTML/CSS/JS estaticos de `public/`, no mesmo formato do
- * `guardnest-app`. Os cinco projetos usam ESTE arquivo; o que muda entre eles
- * e o `funnel.config.json`.
+ * Express servindo HTML/CSS/JS estaticos de `public/`. Todo funil novo parte
+ * deste arquivo; o que muda entre eles e o `funnel.config.json` e as paginas
+ * de `public/`. O protocolo de integracao (injeccao de pixel/modo/robo e
+ * proxy /api/* -> Cupula Manager) fica neste arquivo e nao muda de um funil
+ * para outro.
  *
  * Ordem das camadas (importa):
  *
