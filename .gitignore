@@ -35,3 +35,6 @@ next-env.d.ts
 # rascunhos locais
 /_tmp*
 /tmp-*
+/cookies.txt
+/qa-*.cjs
+/qa-*.mts

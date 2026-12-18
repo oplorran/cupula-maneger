@@ -1,6 +1,5 @@
 import { sql } from "./db";
 import { plataformaDoLink } from "./plataforma";
-import type { sql as tipoSql } from "./db";
 
 /**
  * Leva o código legado do cadastro (`codigo`, `codigo_perfectpay`) para
