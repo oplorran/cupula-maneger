@@ -49,14 +49,16 @@ Procedimento usado na troca:
 As variáveis ficam no painel da Cúpula (`configurar_site`), não no repositório.
 O `.env.local` local acompanha os mesmos valores para desenvolvimento.
 
-## Deploy defasado (achado)
+## Deploy
 
-O site publicado roda o commit inicial do repositório, não a árvore local. Na
-prática: `POST` com token no header devolve `{"error":"Invalid webhook token"}`,
-mensagem que só existe no primeiro commit — todo o endurecimento do webhook
-(header, HMAC, validação prévia) já está validado localmente e não está no ar.
+O servidor não lê a pasta local do projeto: ele clona o GitHub do site. Publicar
+exige `commit` → `push` → `sincronizar_github`.
 
-O servidor não lê a pasta local do projeto; ele lê o clone do GitHub. Publicar
-exige commit + `sincronizar_github`. Havia 84 arquivos pendentes quando isso foi
-registrado, então o primeiro deploy será grande e precisa de revisão antes.
+O site ficou no commit inicial por muito tempo (o `POST` remoto respondia
+`{"error":"Invalid webhook token"}`, mensagem que só existia lá). Em 18/12 o
+estado acumulado subiu no commit `490c6d6` e passou a rodar a versão atual.
+
+Verificado no domínio publicado depois do deploy: token válido 200, sem HMAC
+401, payload inválido 400, token errado 403, reentrega 200 `replay`, token
+mascarado no log e nenhuma assinatura duplicada.
 
