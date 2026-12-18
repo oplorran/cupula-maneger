@@ -39,18 +39,25 @@ PerfectPay reentregar.
 **Ordem:** o 400 vem antes do HMAC — corpo malformado é erro do chamador, não
 falha de credencial.
 
-### RN004 — Assinatura HMAC-SHA256, quando o segredo existe
+### RN004 — Assinatura HMAC-SHA256, quando a origem assina
 
-**Descrição:** com `PERFECTPAY_WEBHOOK_SECRET` configurado, o POST precisa de
-`x-perfectpay-signature` (hex, com ou sem prefixo `sha256=`) calculada sobre o
-corpo cru, e de `x-perfectpay-timestamp` (segundos ou milissegundos).
+**Descrição:** se o POST trouxer `x-perfectpay-signature` (hex, com ou sem
+prefixo `sha256=`) e existir `PERFECTPAY_WEBHOOK_SECRET`, a assinatura é
+conferida sobre o corpo cru, junto com `x-perfectpay-timestamp` (segundos ou
+milissegundos) dentro da janela de 300 s.
 
-**Recusas:** 401 `assinatura_ausente`, 401 `assinatura_expirada` (fora da janela
-de 300 s), 401 `assinatura_invalida`, 400 `timestamp_ausente`.
+**Recusas:** 401 `assinatura_expirada` (fora da janela), 401
+`assinatura_invalida`, 400 `timestamp_ausente`.
 
-**Exceção:** sem o segredo a assinatura não é exigida. O painel da PerfectPay
-nem sempre oferece assinatura; torná-la obrigatória sem a origem mandar
-derrubaria todas as vendas.
+**Exceção:** a assinatura é OPCIONAL. A PerfectPay não assina o corpo, então
+exigi-la recusaria toda entrega real dela. Sem o header a requisição segue (com
+autenticação só pelo token) e a coluna fica nula. A decisão de conferir é por
+requisição, não por ambiente: header presente e errado continua sendo 401 — não
+passa como se fosse ausência, senão bastaria omitir para escapar da validação.
+
+**Limite conhecido:** sem assinatura não existe prova de corpo cru, então não há
+como detectar corpo antigo fora da janela. A proteção de reentrega passa a ser o
+`order_code` (RN006) e não a assinatura (RN005).
 
 ### RN005 — Reentrega idêntica é reconhecida pela assinatura
 

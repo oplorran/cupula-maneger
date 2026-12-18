@@ -83,13 +83,19 @@ export function autenticarToken(req: Request, payload: Record<string, unknown>):
  * Passo 2: assinatura HMAC do corpo cru.
  *
  * Devolve a assinatura aceita (chave do registro de reentrega) ou a recusa.
+ *
+ * O HMAC é OPCIONAL: a PerfectPay não assina o corpo, então exigir o header
+ * recusaria toda entrega real dela. Mas, quando a assinatura VEM, ela é
+ * conferida de verdade — header presente e errado continua sendo 401, e não
+ * passa como se fosse ausência. Sem assinatura a coluna fica nula e o índice
+ * parcial de reentrega não vale (dedup cai no `order_code`).
  */
 export function verificarAssinatura(req: Request, raw: string, payload: Record<string, unknown>): VereditoAssinatura {
   const segredo = segredoDoAmbiente();
   if (!segredo) return { ok: true, assinatura: null };
 
   const assinatura = normalizarAssinatura(req.headers.get("x-perfectpay-signature") || "");
-  if (!assinatura) return { ok: false, status: 401, erro: "assinatura_ausente" };
+  if (!assinatura) return { ok: true, assinatura: null };
 
   const timestamp = normalizarTimestamp(
     req.headers.get("x-perfectpay-timestamp") || payload.timestamp || payload.created_at,

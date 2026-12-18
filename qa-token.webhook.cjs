@@ -29,7 +29,7 @@ async function disparar(rotulo, token, assinar) {
   }
   const r = await fetch(URL_ALVO, { method: "POST", headers, body: corpo });
   const txt = await r.text();
-  const esperado = rotulo.startsWith("token novo") ? 200 : rotulo.startsWith("sem token") ? 403 : null;
+  const esperado = /token novo|sem assinatura/.test(rotulo) ? 200 : /sem token/.test(rotulo) ? 403 : null;
   const ok = esperado === null || r.status === esperado;
   console.log((ok ? "ok   " : "FALHA ") + rotulo + " -> " + r.status + " " + txt.slice(0, 60));
   return ok;
@@ -39,6 +39,7 @@ async function disparar(rotulo, token, assinar) {
   const a = await disparar("token novo aceito", TOKEN, true);
   const b = await disparar("token errado recusado", "token-que-nao-existe", true);
   const c = await disparar("sem token recusado", null, true);
-  console.log(a && b && c ? "\nToken novo em producao: ok" : "\nFALHOU");
-  process.exitCode = a && b && c ? 0 : 1;
+  const d = await disparar("sem assinatura aceito", TOKEN, false);
+  console.log(a && b && c && d ? "\nToken ok; HMAC opcional confirmado" : "\nFALHOU");
+  process.exitCode = a && b && c && d ? 0 : 1;
 })();
