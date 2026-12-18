@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { plataformaDoLink } from "./plataforma";
+import type { sql as tipoSql } from "./db";
 
 /**
  * Leva o código legado do cadastro (`codigo`, `codigo_perfectpay`) para
@@ -13,9 +14,12 @@ import { plataformaDoLink } from "./plataforma";
  *
  * Idempotente: só grava onde ainda não há linha.
  */
-export async function migrarCodigosLegados(): Promise<number> {
-  // NÃO chama `garantirSchema()`: roda de dentro do `criar()` do schema.
-  const pendentes = await sql<{
+export async function migrarCodigosLegados(q: typeof sql = sql): Promise<number> {
+  // `q` vem de dentro do `criar()` do schema: precisa escrever na MESMA conexão
+  // que segura o advisory lock. Usando o pool aqui, a migração pegava uma
+  // conexão nova enquanto o pool estava tomado pelos outros processos subindo —
+  // worker esperando conexão que ele mesmo segura é deadlock.
+  const pendentes = await q<{
     afiliado_id: number;
     funil: string;
     codigo: string | null;
@@ -29,7 +33,7 @@ export async function migrarCodigosLegados(): Promise<number> {
 
   if (!pendentes.length) return 0;
 
-  const checkouts = await sql<{ funil: string; idioma: string; produto: string; link: string }>(
+  const checkouts = await q<{ funil: string; idioma: string; produto: string; link: string }>(
     `SELECT funil, idioma, produto, link FROM checkout_links WHERE link <> ''`,
   );
 
@@ -61,7 +65,7 @@ export async function migrarCodigosLegados(): Promise<number> {
       // PerfectPay: só no checkout do mesmo produto do código legado.
       if (dona === "perfectpay" && !linksDoFront.get(c.funil)?.has(c.link)) continue;
 
-      await sql(
+      await q(
         `INSERT INTO afiliado_codigos (afiliado_id, funil, idioma, slot, plataforma, codigo)
          VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (afiliado_id, funil, idioma, slot, plataforma) DO NOTHING`,
@@ -75,7 +79,7 @@ export async function migrarCodigosLegados(): Promise<number> {
   // linhas ficam para trás só se sobraram de antes; some com elas.
   // Só depois de o código ter sido copiado para os checkouts, para não perder
   // atribuição de quem ainda não foi copiado.
-  await sql(`DELETE FROM afiliado_codigos WHERE slot = ''`).catch(() => []);
+  await q(`DELETE FROM afiliado_codigos WHERE slot = ''`).catch(() => []);
 
   return gravados;
 }

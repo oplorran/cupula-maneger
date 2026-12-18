@@ -68,6 +68,27 @@ export async function sql<T extends QueryResultRow = QueryResultRow>(texto: stri
 }
 
 /**
+ * Caso de uso real de uma conexão emprestada: `garantirSchema` precisa de
+ * `pg_advisory_lock` e de `BEGIN` na MESMA sessão (o lock é da sessão).
+ *
+ * Diferente de `transaction()`, a transação é aberta por quem chama — o lock
+ * precisa vir antes dela e ser solto depois do commit/rollback.
+ */
+export async function conexao<T>(fn: (q: typeof sql) => Promise<T>): Promise<T> {
+  const p = await pool();
+  const cliente = await p.connect();
+  const q = (async (texto: string, params: unknown[] = []) => {
+    const r = await cliente.query(texto, params);
+    return r.rows;
+  }) as typeof sql;
+  try {
+    return await fn(q);
+  } finally {
+    cliente.release();
+  }
+}
+
+/**
  * Executa um bloco numa única conexão, em transação.
  *
  * `sql()` pega uma conexão qualquer do pool a cada chamada, então uma sequência

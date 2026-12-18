@@ -1,4 +1,4 @@
-import { sql } from "./db";
+import { conexao, sql } from "./db";
 import { hashSenha } from "./senha";
 
 /**
@@ -19,13 +19,13 @@ import { hashSenha } from "./senha";
 
 let pronto: Promise<void> | null = null;
 
-async function semearAdmin() {
+async function semearAdmin(q: typeof sql) {
   const email = (process.env.ADMIN_EMAIL || "admin@cupula.local").trim().toLowerCase();
   const senha = process.env.ADMIN_SENHA || "";
   if (!email || !senha) return;
-  const ja = await sql<{ id: number }>("SELECT id FROM usuarios WHERE papel = 'admin' LIMIT 1");
+  const ja = await q<{ id: number }>("SELECT id FROM usuarios WHERE papel = 'admin' LIMIT 1");
   if (ja.length) return;
-  await sql(
+  await q(
     `INSERT INTO usuarios (email, senha_hash, papel, nome)
      VALUES ($1, $2, 'admin', 'Admin')
      ON CONFLICT (email) DO NOTHING`,
@@ -33,10 +33,10 @@ async function semearAdmin() {
   );
 }
 
-async function ligarAfiliadosUsuarios() {
+async function ligarAfiliadosUsuarios(q: typeof sql) {
   // Quem foi cadastrado antes do vínculo por usuário: casa pelo e-mail do
   // acesso. Idempotente e só onde ainda falta.
-  await sql(
+  await q(
     `UPDATE afiliados a
         SET usuario_id = u.id
        FROM usuarios u
@@ -45,22 +45,48 @@ async function ligarAfiliadosUsuarios() {
 }
 
 async function criar() {
-  await sql(`SELECT pg_advisory_lock($1)`, [TRAVA_SCHEMA]);
-  try {
-    await sql("BEGIN");
-    await corpoDoSchema();
-    await sql("COMMIT");
-  } catch (erro) {
-    await sql("ROLLBACK").catch(() => {});
-    throw erro;
-  } finally {
-    await sql(`SELECT pg_advisory_unlock($1)`, [TRAVA_SCHEMA]).catch(() => {});
-  }
-  await semearDados();
+  // Lock e transação na MESMA conexão.
+  //
+  // Antes: `SELECT pg_advisory_lock` e `BEGIN` iam por `sql()`, que pega uma
+  // conexão qualquer do pool a cada chamada. O lock (da sessão) ficava numa
+  // conexão e o `unlock` podia cair em outra, que não era dona dele; o `BEGIN`
+  // abria transação numa terceira, e cada `sql()` seguinte podia escrever fora
+  // dela. Resultado: o lock não serializava nada de fato e o ROLLBACK não
+  // desfazia as DDLs — o schema parcial que a transação deveria evitar.
+  await conexao(async (q) => {
+    // Lock de SESSÃO (não transacional) mantido por toda a operação.
+    //
+    // Dois detalhes custaram caro aqui:
+    //  1. `pg_advisory_lock` precisa estar na mesma SESSÃO do resto — por isso
+    //     a conexão emprestada. Fora de transação explícita o Postgres abre
+    //     transação implícita e a fecha no fim do statement, então
+    //     `pg_advisory_xact_lock` morreria junto e não serializaria nada. Lock
+    //     de sessão não tem esse problema e sai no `finally` abaixo.
+    //  2. O lock cobre também `semearDados`, e a semeadura entra na MESMA
+    //     transação do DDL. Antes ela rodava após o COMMIT: o DDL commitado
+    //     destravava as outras instâncias, que tocavam tabelas enquanto esta
+    //     ainda escrevia dados — relation lock cruzado, deadlock.
+    await q(`SELECT pg_advisory_lock($1)`, [TRAVA_SCHEMA]);
+    try {
+      await q("BEGIN");
+      try {
+        await corpoDoSchema(q);
+        await semearDados(q);
+        await q("COMMIT");
+      } catch (erro) {
+        await q("ROLLBACK").catch(() => {});
+        throw erro;
+      }
+    } finally {
+      // Na mesma conexão do lock, senão o unlock cai em outra sessão que não é
+      // dona dele e o lock fica preso até o processo morrer.
+      await q(`SELECT pg_advisory_unlock($1)`, [TRAVA_SCHEMA]).catch(() => {});
+    }
+  });
 }
 
-async function corpoDoSchema() {
-  await sql(`
+async function corpoDoSchema(q: typeof sql) {
+  await q(`
     CREATE TABLE IF NOT EXISTS usuarios (
       id serial PRIMARY KEY,
       email text NOT NULL UNIQUE,
@@ -113,7 +139,7 @@ async function corpoDoSchema() {
     ALTER TABLE checkout_links DROP CONSTRAINT IF EXISTS checkout_links_funil_fk;
     DO $fk$
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'checkout_links_funil_fk') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'checkout_links_funil_fk' AND connamespace = current_schema()::regnamespace) THEN
         ALTER TABLE checkout_links
           ADD CONSTRAINT checkout_links_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE CASCADE NOT VALID;
       END IF;
@@ -185,7 +211,7 @@ async function corpoDoSchema() {
     ALTER TABLE afiliado_dominios ALTER COLUMN funil DROP NOT NULL;
     DO $fk$
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'afiliado_dominios_funil_fk') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'afiliado_dominios_funil_fk' AND connamespace = current_schema()::regnamespace) THEN
         ALTER TABLE afiliado_dominios
           ADD CONSTRAINT afiliado_dominios_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE SET NULL NOT VALID;
       END IF;
@@ -230,7 +256,7 @@ async function corpoDoSchema() {
     ALTER TABLE afiliado_codigos DROP CONSTRAINT IF EXISTS afiliado_codigos_funil_fk;
     DO $fk$
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'afiliado_codigos_funil_fk') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'afiliado_codigos_funil_fk' AND connamespace = current_schema()::regnamespace) THEN
         ALTER TABLE afiliado_codigos
           ADD CONSTRAINT afiliado_codigos_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE CASCADE NOT VALID;
       END IF;
@@ -342,7 +368,7 @@ async function corpoDoSchema() {
     ALTER TABLE dominios_sistema DROP CONSTRAINT IF EXISTS dominios_sistema_funil_fk;
     DO $fk$
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'dominios_sistema_funil_fk') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'dominios_sistema_funil_fk' AND connamespace = current_schema()::regnamespace) THEN
         ALTER TABLE dominios_sistema
           ADD CONSTRAINT dominios_sistema_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE SET NULL NOT VALID;
       END IF;
@@ -496,7 +522,7 @@ async function corpoDoSchema() {
     ALTER TABLE pixel_produtor DROP CONSTRAINT IF EXISTS pixel_produtor_funil_fk;
     DO $fk$
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pixel_produtor_funil_fk') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pixel_produtor_funil_fk' AND connamespace = current_schema()::regnamespace) THEN
         ALTER TABLE pixel_produtor
           ADD CONSTRAINT pixel_produtor_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE CASCADE NOT VALID;
       END IF;
@@ -506,18 +532,19 @@ async function corpoDoSchema() {
     END $fk$;
   `);
 
-  // Dados/migração ficam fora da transação de DDL: `migrarCodigosLegados` pode
-  // falhar sem derrubar o schema (o cadastro legado continua valendo), e a
-  // migração faz SELECT que não convém prender o lock por mais tempo.
-  await semearDados();
+  // Semeadura na MESMA transação do DDL (e já com o schema pronto). Antes ela
+  // rodava depois do COMMIT: o DDL commitado destravava as outras instâncias,
+  // que então tocavam tabelas enquanto a primeira ainda escrevia a semeadura —
+  // deadlock de relation lock entre elas.
 }
 
 /**
- * Semeadura e migração de dados. Roda depois do schema pronto e é idempotente.
+ * Dados/semeadura. Roda com o schema pronto, na mesma transação/conexão, e é
+ * idempotente. Chamada por `criar()`.
  */
-async function semearDados() {
-  await semearAdmin();
-  await ligarAfiliadosUsuarios();
+async function semearDados(q: typeof sql) {
+  await semearAdmin(q);
+  await ligarAfiliadosUsuarios(q);
 
   // O cadastro não tem mais código de plataforma: quem veio antes ganha a
   // identidade interna (AFF-0005) se estiver vazio. `codigo_perfectpay` fica
@@ -525,7 +552,7 @@ async function semearDados() {
   // checkouts.
   // Código já existente NÃO é sobrescrito: é ele que está nos links já
   // divulgados pelo afiliado.
-  await sql(
+  await q(
     `UPDATE afiliados SET codigo = 'AFF-' || lpad(id::text, 4, '0') WHERE COALESCE(codigo, '') = ''`,
   ).catch(() => []);
 
@@ -534,20 +561,24 @@ async function semearDados() {
   // Import dinâmico: `afiliado-codigos` importa este módulo de volta.
   try {
     const { migrarCodigosLegados } = await import("./afiliado-migracao");
-    await migrarCodigosLegados();
+    await migrarCodigosLegados(q);
   } catch (erro) {
     // Migração não pode impedir o painel de subir; o cadastro legado ainda vale.
     console.error("[schema] migracao de codigos falhou:", (erro as Error).message);
   }
 }
 /**
- * Aplica o schema uma vez por processo, com lock de sessão no banco.
+ * Aplica o schema uma vez por processo, com lock no banco.
  *
  * Antes: `garantirSchema()` rodava ~35 DDLs no primeiro request e, sem lock,
  * duas instâncias subindo juntas executavam `ALTER TABLE` concorrente; as DDLs
  * também não estavam em transação, então falha no meio deixava schema parcial
  * que `CREATE TABLE IF NOT EXISTS` não conserta. O advisory lock serializa a
  * subida, e a transação garante tudo ou nada.
+ *
+ * Ambas as coisas dependem de estado de SESSÃO, então precisam da mesma conexão
+ * — ver `criar()`. O lock é transacional (`pg_advisory_xact_lock`), então o
+ * próprio Postgres o solta e a conexão nunca volta ao pool segurando ele.
  *
  * A chave é fixa — é um "nome" do lock, não um dado.
  */
