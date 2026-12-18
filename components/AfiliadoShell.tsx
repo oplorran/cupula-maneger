@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
+import { AlternarTema } from "@/components/AlternarTema";
+
 /**
  * Painel do afiliado.
  *
@@ -10,14 +12,19 @@ import { usePathname, useRouter } from "next/navigation";
  * única tela do afiliado acumulava links, domínios e pixels numa coluna longa.
  */
 const MENU = [
-  { href: "/afiliado", label: "Início" },
+  { href: "/afiliado", label: "Início", exato: true },
   { href: "/afiliado/links", label: "Links" },
   { href: "/afiliado/dominios", label: "Domínios" },
 ];
 
+/** mesmo motivo do AdminShell: `trailingSlash` devolve `/afiliado/links/`. */
+function normalizar(caminho: string) {
+  return caminho.length > 1 ? caminho.replace(/\/+$/, "") : caminho;
+}
+
 export function AfiliadoShell({ children, nome }: { children: React.ReactNode; nome: string }) {
   const router = useRouter();
-  const caminho = usePathname();
+  const caminho = normalizar(usePathname() || "");
 
   async function sair() {
     await fetch("/api/afiliado/logout", { method: "POST" });
@@ -34,7 +41,7 @@ export function AfiliadoShell({ children, nome }: { children: React.ReactNode; n
         </div>
         <nav aria-label="Menu do afiliado" style={{ display: "contents" }}>
           {MENU.map((m) => {
-            const ativo = m.href === "/afiliado" ? caminho === "/afiliado" : caminho.startsWith(`${m.href}/`);
+            const ativo = m.exato ? caminho === m.href : caminho === m.href || caminho.startsWith(`${m.href}/`);
             return (
               <Link
                 key={m.href}
@@ -49,7 +56,8 @@ export function AfiliadoShell({ children, nome }: { children: React.ReactNode; n
         </nav>
         <div className="rodape">
           <div style={{ marginBottom: 8, color: "var(--barra-texto)" }}>{nome}</div>
-          <button className="btn pequeno" style={{ width: "100%" }} onClick={sair}>
+          <AlternarTema className="esp-topo" />
+          <button className="btn pequeno esp-topo" style={{ width: "100%" }} onClick={sair}>
             Sair
           </button>
         </div>

@@ -49,6 +49,19 @@ Procedimento usado na troca:
 As variáveis ficam no painel da Cúpula (`configurar_site`), não no repositório.
 O `.env.local` local acompanha os mesmos valores para desenvolvimento.
 
+`FUNIL_PADRAO` deve apontar para um funil cadastrado com pixel de produtor
+(`pixel_produtor`), senão todo Purchase sem host cai em `capi_retentativas` com
+`sem pixel` (RN013). Só `insta` está cadastrado hoje.
+
+## Atribuição de afiliado (pendência)
+
+Os `ref` que a Perfect Pay manda (`PPA269AJ`, `PPA269AN`, `PPA269AR`, `PPA269KQ`)
+**não existem** em `afiliado_codigos`; os códigos cadastrados são todos da
+plataforma `paggins` (`GABRIE9726`, `AFF-0011`). Como a RN025 exige que o código
+exista na plataforma `perfectpay`, venda de afiliado da Perfect Pay entra sem
+atribuição (`codigo` nulo) e com `funil = perfectpay`, até o código ser
+cadastrado. Verificado em 18/12 com `ref` real: `sem codigo`.
+
 ## Deploy
 
 O servidor não lê a pasta local do projeto: ele clona o GitHub do site. Publicar

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
+import { AlternarTema } from "@/components/AlternarTema";
+
 const MENU = [
-  { href: "/admin", label: "Visão geral" },
+  { href: "/admin", label: "Visão geral", exato: true },
   { href: "/admin/funis", label: "Funis" },
   { href: "/admin/afiliados", label: "Afiliados" },
   { href: "/admin/vendas", label: "Vendas" },
@@ -13,8 +15,17 @@ const MENU = [
   { href: "/admin/pixels", label: "Pixels do produtor" },
 ];
 
+/**
+ * `trailingSlash: true` faz o `usePathname` devolver `/admin/funis/`.
+ * Sem normalizar a barra final, o item ativo nunca casa e a navegação inteira
+ * perde o `aria-current` — quebra silenciosa, não visual.
+ */
+function normalizar(caminho: string) {
+  return caminho.length > 1 ? caminho.replace(/\/+$/, "") : caminho;
+}
+
 export function AdminShell({ children }: { children: React.ReactNode }) {
-  const caminho = usePathname();
+  const caminho = normalizar(usePathname() || "");
   const router = useRouter();
 
   async function sair() {
@@ -34,7 +45,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
         <nav aria-label="Menu principal" style={{ display: "contents" }}>
           {MENU.map((m) => {
-            const ativo = m.href === "/admin" ? caminho === "/admin" : caminho === m.href || caminho.startsWith(`${m.href}/`);
+            const ativo = m.exato ? caminho === m.href : caminho === m.href || caminho.startsWith(`${m.href}/`);
             return (
               <Link
                 key={m.href}
@@ -48,6 +59,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="rodape">
+          <AlternarTema />
           <button className="btn pequeno" style={{ width: "100%" }} onClick={sair}>
             Sair
           </button>

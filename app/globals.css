@@ -1,98 +1,62 @@
+/* ============================================================================
+   Cúpula Manager — folha de estilo raiz.
+
+   ORDEM OBRIGATÓRIA DOS IMPORTS
+   1. Tailwind primeiro (define `@layer` e `@theme`).
+   2. Tokens DEPOIS de qualquer `@layer base` quebraria a cascata: `@import`
+      só é válido no topo, antes de qualquer regra solta.
+   3. `@theme inline` fica em `tokens.css` e é obrigatoriamente `inline`:
+      sem `inline` o PostCSS inlina o valor e o tema escuro morre no build.
+
+   DARK MODE
+   A classe `.dark` é posta no `<html>` pelo `next-themes` (app/layout.tsx) e
+   há `suppressHydrationWarning` para o primeiro paint não divergir.
+   ========================================================================= */
 @import "tailwindcss";
+@import "./styles/tokens.css";
+@import "./styles/tokens.legacy.css";
 
-/*
-  Tokens.
-  Contraste recalibrado em AA: o CTA branco-sobre-teal estava em 2,95:1, o texto
-  auxiliar em 4,1–4,3:1 e o anel de foco em 1,37:1 — tudo reprovava. Os valores
-  abaixo passam (teal 5,0:1 com branco; mudo 5,4:1 no fundo; foco 5,0:1 no
-  branco; borda de campo 3,3:1).
-*/
-:root {
-  --fundo: #f4f6f8;
-  --cartao: #ffffff;
-  --texto: #16202a;
-  --texto-inverso: #ffffff;
-  --mudo: #5b6673;
-  --borda: #e3e8ee;
-  /* limite de componente (input/botão) precisa de 3:1: --borda não serve */
-  --borda-campo: #7e8fa0;
-  --teal: #0d7d74;
-  --teal-escuro: #0a635c;
-  --teal-suave: #e7f6f4;
-  --teal-desativado: #5f8f8a;
-  --ok: #0f6b4e;
-  --ok-fundo: #e6f6ef;
-  /* bordas de alerta: mesma família, um degrau mais escuro que o fundo */
-  --ok-borda: #b9e3cd;
-  --erro: #b83a3a;
-  --erro-fundo: #fdecec;
-  /* borda de ação destrutiva precisa de 3:1 sobre o branco; #f0c9c9 ficava em 1,51 */
-  --erro-borda: #cf7b7b;
-  --aviso: #8a6100;
-  --aviso-fundo: #fff4d6;
-  --aviso-borda: #f0dfae;
-  --foco: #0b7d73;
-  --superficie-hover: #eef1f4;
-  --superficie-ativa: #e4e9ee;
-  --superficie-linha: #fafcfd;
+/* variante de tema para utilitário Tailwind: `dark:` */
+@custom-variant dark (&:is(.dark *));
 
-  /* sidebar (tema escuro) */
-  --barra: #0f1b24;
-  --barra-texto: #cfe0e4;
-  --barra-link: #b9cdd4;
-  --barra-hover: #1a2b37;
-  --barra-borda: #1e3240;
-  --barra-mudo: #7e9aa6;
-  /* anel de foco sobre a barra escura: --foco é escuro demais ali */
-  --foco-barra: #7fd8cf;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-  --radius: 10px;
-  --r-sm: 6px;
-  --r-pill: 999px;
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    -webkit-text-size-adjust: 100%;
+  }
 
-  /* espaçamento em grade de 4px */
-  --e-1: 4px;
-  --e-2: 8px;
-  --e-3: 12px;
-  --e-4: 16px;
-  --e-5: 24px;
-  --e-6: 32px;
+  a {
+    color: inherit;
+  }
 
-  /* escala tipográfica */
-  --t-xs: 11.5px;
-  --t-sm: 13px;
-  --t-base: 14px;
-  --t-md: 16px;
-  --t-lg: 21px;
-  --t-xl: 24px;
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
 
-  --anel-foco: 0 0 0 3px rgba(11, 125, 115, .35);
-  --sombra-2: 0 12px 40px rgba(15, 27, 36, .08);
-  color-scheme: light;
-}
-
-* { box-sizing: border-box; }
-
-html, body {
-  margin: 0;
-  padding: 0;
-  background: var(--fundo);
-  color: var(--texto);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: var(--t-base);
-  line-height: 1.5;
-  -webkit-text-size-adjust: 100%;
-}
-
-a { color: inherit; }
-
-h1, h2, h3 { margin: 0; font-weight: 650; }
-
-/* foco visível igual em tudo que recebe teclado */
-:where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--foco);
-  outline-offset: 1px;
-  border-radius: var(--r-sm);
+  /* Foco visível igual em tudo que recebe teclado. O anel é sólido, não
+     branco translúcido: a versão antiga (rgba 35%) dava 1,37:1 e sumia. */
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+    border-radius: var(--radius-sm);
+  }
 }
 
 /* esconde do olho, mantém para leitor de tela */
@@ -116,8 +80,8 @@ h1, h2, h3 { margin: 0; font-weight: 650; }
 .sidebar {
   width: 230px;
   flex: 0 0 230px;
-  background: var(--barra);
-  color: var(--barra-texto);
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
   display: flex;
   flex-direction: column;
   padding: var(--e-4) var(--e-3);
@@ -126,36 +90,45 @@ h1, h2, h3 { margin: 0; font-weight: 650; }
 .sidebar .marca {
   font-size: var(--t-md);
   font-weight: 700;
-  color: var(--texto-inverso);
+  color: var(--sidebar-foreground);
   padding: var(--e-1) var(--e-2) var(--e-4);
-  letter-spacing: .2px;
+  letter-spacing: 0.2px;
 }
 .sidebar .marca small {
   display: block;
   font-size: var(--t-xs);
   font-weight: 500;
-  color: var(--barra-mudo);
-  letter-spacing: .4px;
+  color: var(--sidebar-muted);
+  letter-spacing: 0.4px;
   text-transform: uppercase;
 }
 .menu-item {
   display: block;
   padding: var(--e-2) var(--e-3);
   border-radius: var(--r-sm);
-  color: var(--barra-link);
+  color: var(--sidebar-foreground);
   text-decoration: none;
   font-size: var(--t-sm);
   font-weight: 500;
 }
-.menu-item:hover { background: var(--barra-hover); color: var(--texto-inverso); }
-.menu-item:focus-visible { outline-color: var(--foco-barra); outline-offset: 2px; }
-.menu-item.ativo { background: var(--teal); color: var(--texto-inverso); }
+.menu-item:hover {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-foreground);
+}
+.menu-item:focus-visible {
+  outline-color: var(--sidebar-ring);
+  outline-offset: 2px;
+}
+.menu-item.ativo {
+  background: var(--shell-item-bg-active);
+  color: var(--primary-foreground);
+}
 .sidebar .rodape {
   margin-top: auto;
   font-size: var(--t-xs);
-  color: var(--barra-mudo);
+  color: var(--sidebar-muted);
   padding: var(--e-3) var(--e-2) 0;
-  border-top: 1px solid var(--barra-borda);
+  border-top: 1px solid var(--sidebar-border);
 }
 .conteudo {
   flex: 1;
@@ -170,8 +143,14 @@ h1, h2, h3 { margin: 0; font-weight: 650; }
   margin-bottom: 20px;
   flex-wrap: wrap;
 }
-.titulo-pagina h1 { font-size: var(--t-lg); }
-.titulo-pagina .sub { color: var(--mudo); font-size: var(--t-sm); margin-top: 2px; }
+.titulo-pagina h1 {
+  font-size: var(--t-lg);
+}
+.titulo-pagina .sub {
+  color: var(--mudo);
+  font-size: var(--t-sm);
+  margin-top: 2px;
+}
 
 /* ------- cartoes e tabelas ------- */
 .cartao {
@@ -181,7 +160,10 @@ h1, h2, h3 { margin: 0; font-weight: 650; }
   padding: var(--e-4) var(--e-5);
   margin-bottom: var(--e-4);
 }
-.cartao h2 { font-size: var(--t-base); margin-bottom: var(--e-3); }
+.cartao h2 {
+  font-size: var(--t-base);
+  margin-bottom: var(--e-3);
+}
 .cabecalho-secao {
   display: flex;
   align-items: flex-start;
@@ -190,16 +172,33 @@ h1, h2, h3 { margin: 0; font-weight: 650; }
   flex-wrap: wrap;
   margin-bottom: var(--e-3);
 }
-.cabecalho-secao h2 { margin-bottom: 2px; }
-.dica { color: var(--mudo); font-size: var(--t-sm); margin: 0 0 var(--e-3); line-height: 1.5; }
-.fluxo {
-  display: flex; flex-wrap: wrap; gap: var(--e-2); align-items: center;
-  font-size: var(--t-sm); color: var(--mudo); margin-bottom: var(--e-4);
+.cabecalho-secao h2 {
+  margin-bottom: 2px;
 }
-.fluxo b { color: var(--texto); font-weight: 600; }
+.dica {
+  color: var(--mudo);
+  font-size: var(--t-sm);
+  margin: 0 0 var(--e-3);
+  line-height: 1.5;
+}
+.fluxo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  align-items: center;
+  font-size: var(--t-sm);
+  color: var(--mudo);
+  margin-bottom: var(--e-4);
+}
+.fluxo b {
+  color: var(--texto);
+  font-weight: 600;
+}
 .fluxo .passo {
-  background: var(--cartao); border: 1px solid var(--borda);
-  border-radius: var(--r-pill); padding: var(--e-1) var(--e-3);
+  background: var(--cartao);
+  border: 1px solid var(--borda);
+  border-radius: var(--r-pill);
+  padding: var(--e-1) var(--e-3);
 }
 .grade {
   display: grid;
@@ -213,9 +212,23 @@ h1, h2, h3 { margin: 0; font-weight: 650; }
   border-radius: var(--radius);
   padding: var(--e-4);
 }
-.indicador .rotulo { font-size: var(--t-xs); color: var(--mudo); text-transform: uppercase; letter-spacing: .4px; }
-.indicador .valor { font-size: var(--t-xl); font-weight: 700; margin-top: var(--e-1); }
-.indicador .detalhe { font-size: var(--t-xs); color: var(--mudo); margin-top: 2px; }
+.indicador .rotulo {
+  font-size: var(--t-xs);
+  color: var(--mudo);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.indicador .valor {
+  font-size: var(--t-xl);
+  font-weight: 700;
+  margin-top: var(--e-1);
+  font-variant-numeric: tabular-nums;
+}
+.indicador .detalhe {
+  font-size: var(--t-xs);
+  color: var(--mudo);
+  margin-top: 2px;
+}
 
 /* métricas do afiliado */
 .indicadores {
@@ -228,13 +241,26 @@ h1, h2, h3 { margin: 0; font-weight: 650; }
   background: var(--superficie-linha);
   border: 1px solid var(--borda);
   border-radius: var(--r-sm);
-  padding: var(--e-3) var(--e-3);
+  padding: var(--e-3);
   min-width: 0;
 }
-.indicadores dt { font-size: var(--t-xs); color: var(--mudo); text-transform: uppercase; letter-spacing: .4px; }
-.indicadores dd { margin: var(--e-1) 0 0; font-size: var(--t-xl); font-weight: 700; }
+.indicadores dt {
+  font-size: var(--t-xs);
+  color: var(--mudo);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.indicadores dd {
+  margin: var(--e-1) 0 0;
+  font-size: var(--t-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 
-.tabela-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tabela-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 table.tabela {
   width: 100%;
   border-collapse: collapse;
@@ -244,35 +270,55 @@ table.tabela th {
   text-align: left;
   font-size: var(--t-xs);
   text-transform: uppercase;
-  letter-spacing: .4px;
-  color: var(--mudo);
-  padding: var(--e-2) var(--e-2);
-  border-bottom: 1px solid var(--borda);
+  letter-spacing: 0.4px;
+  color: var(--table-head-fg);
+  padding: var(--e-2);
+  border-bottom: 1px solid var(--table-cell-border);
   white-space: nowrap;
 }
 table.tabela td {
   padding: var(--e-2);
-  border-bottom: 1px solid var(--superficie-hover);
+  border-bottom: 1px solid var(--table-cell-border);
   vertical-align: middle;
 }
-table.tabela tr:last-child td { border-bottom: 0; }
-table.tabela tbody tr:hover { background: var(--superficie-linha); }
+table.tabela tr:last-child td {
+  border-bottom: 0;
+}
+table.tabela tbody tr:hover {
+  background: var(--table-row-hover);
+}
 /* `.mono` é só identificador técnico (id, URL, host, event_id) — não use em
    rótulo de negócio, que fica com tamanho menor e cara de código. */
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--t-xs); }
-.quebra { word-break: break-all; }
+.mono {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--t-xs);
+}
+.quebra {
+  word-break: break-all;
+}
 /* código do afiliado é identificador, mas é o protagonista da tela */
 .codigo-destaque {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: var(--t-md);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 /* utilitários de layout que substituem `style={{ marginTop }}` repetido 23× */
-.linha { display: flex; align-items: center; }
-.acoes { display: flex; gap: var(--e-2); margin-top: var(--e-3); }
-.esp-topo { margin-top: var(--e-3); }
-.esp-topo-largo { margin-top: var(--e-4); }
+.linha {
+  display: flex;
+  align-items: center;
+}
+.acoes {
+  display: flex;
+  gap: var(--e-2);
+  margin-top: var(--e-3);
+}
+.esp-topo {
+  margin-top: var(--e-3);
+}
+.esp-topo-largo {
+  margin-top: var(--e-4);
+}
 /* sub-painel aberto dentro de uma seção (pixel/token), não é cartão de página */
 .painel-inline {
   margin-top: var(--e-4);
@@ -280,13 +326,25 @@ table.tabela tbody tr:hover { background: var(--superficie-linha); }
   border: 1px solid var(--borda);
   border-radius: var(--radius);
 }
-.pilha > * + * { margin-top: var(--e-3); }
-.pilha-curta > * + * { margin-top: var(--e-2); }
-.texto-mudo { color: var(--mudo); }
-.texto-sm { font-size: var(--t-sm); }
-.texto-xs { font-size: var(--t-xs); }
+.pilha > * + * {
+  margin-top: var(--e-3);
+}
+.pilha-curta > * + * {
+  margin-top: var(--e-2);
+}
+.texto-mudo {
+  color: var(--mudo);
+}
+.texto-sm {
+  font-size: var(--t-sm);
+}
+.texto-xs {
+  font-size: var(--t-xs);
+}
 /* estado vazio de tabela/seção: existia só como `color: var(--mudo)` inline em 17 pontos */
-.vazio { color: var(--mudo); }
+.vazio {
+  color: var(--mudo);
+}
 /* saída bruta de diagnóstico (MCP): bloco legível de texto técnico */
 .resultado-bruto {
   background: var(--superficie-linha);
@@ -317,7 +375,9 @@ table.tabela tbody tr:hover { background: var(--superficie-linha); }
   padding: var(--e-1) var(--e-2);
   border-bottom: 1px solid var(--borda);
 }
-.lista-timeline li:last-child { border-bottom: 0; }
+.lista-timeline li:last-child {
+  border-bottom: 0;
+}
 
 /* ------- botoes ------- */
 .btn {
@@ -337,29 +397,64 @@ table.tabela tbody tr:hover { background: var(--superficie-linha); }
   text-decoration: none;
   min-height: 36px;
 }
-.btn:hover { background: var(--superficie-hover); }
-.btn:active { background: var(--superficie-ativa); }
-.btn.ok { background: var(--teal); border-color: var(--teal); color: var(--texto-inverso); }
-.btn.ok:hover { background: var(--teal-escuro); border-color: var(--teal-escuro); }
-.btn.ok:active { background: var(--teal-desativado); }
-.btn.perigo { color: var(--erro); border-color: var(--erro-borda); }
-.btn.perigo:hover { background: var(--erro-fundo); }
-.btn.aviso { color: var(--aviso); border-color: var(--aviso); }
-.btn.aviso:hover { background: var(--aviso-fundo); }
-.btn.pequeno { padding: var(--e-1) var(--e-3); font-size: var(--t-xs); min-height: 30px; }
+.btn:hover {
+  background: var(--muted);
+}
+.btn:active {
+  background: var(--secondary);
+}
+.btn.ok {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: var(--primary-foreground);
+}
+.btn.ok:hover {
+  background: var(--teal-escuro);
+  border-color: var(--teal-escuro);
+}
+.btn.ok:active {
+  background: var(--primary-hover);
+}
+.btn.perigo {
+  color: var(--erro);
+  border-color: var(--erro-borda);
+}
+.btn.perigo:hover {
+  background: var(--erro-fundo);
+}
+.btn.aviso {
+  color: var(--aviso);
+  border-color: var(--aviso);
+}
+.btn.aviso:hover {
+  background: var(--aviso-fundo);
+}
+.btn.pequeno {
+  padding: var(--e-1) var(--e-3);
+  font-size: var(--t-xs);
+  min-height: 30px;
+}
 .btn:disabled,
 .btn[aria-disabled="true"] {
   cursor: not-allowed;
   /* sem `opacity` global: no botão teal o branco caía para ~1,7:1 */
   opacity: 1;
-  background: var(--superficie-hover);
+  background: var(--disabled-bg);
   border-color: var(--borda);
-  color: var(--mudo);
+  color: var(--disabled-fg);
 }
-.btn.ok:disabled { background: var(--teal-desativado); border-color: var(--teal-desativado); color: var(--texto-inverso); }
+/* o par teal desativado também troca de fundo: `--teal-desativado` já é
+   `--disabled-bg`, então a cor precisa ser a de texto desativado, não branco */
+.btn.ok:disabled {
+  background: var(--disabled-bg);
+  border-color: var(--borda);
+  color: var(--disabled-fg);
+}
 
 /* carregando: rótulo trocado + aria-busy vem do componente */
-.btn[aria-busy="true"] { cursor: progress; }
+.btn[aria-busy="true"] {
+  cursor: progress;
+}
 .btn[aria-busy="true"]::before {
   content: "";
   /* tamanho fixo próprio: --t-sm aqui é tamanho de texto, não serve de medida */
@@ -368,9 +463,13 @@ table.tabela tbody tr:hover { background: var(--superficie-linha); }
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
-  animation: girar .7s linear infinite;
+  animation: girar 0.7s linear infinite;
 }
-@keyframes girar { to { transform: rotate(360deg); } }
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 /* ------- campos ------- */
 label.campo {
@@ -380,34 +479,49 @@ label.campo {
   color: var(--mudo);
   font-weight: 600;
 }
-label.campo input, label.campo select, label.campo textarea,
+label.campo input,
+label.campo select,
+label.campo textarea,
 .input {
   display: block;
   width: 100%;
   margin-top: 5px;
-  padding: var(--e-2) var(--e-2);
+  padding: var(--e-2);
   border: 1px solid var(--borda-campo);
   border-radius: var(--r-sm);
   font-size: var(--t-sm);
   font-family: inherit;
   color: var(--texto);
-  background: var(--cartao);
+  background: var(--field-bg);
   min-height: 38px;
 }
-label.campo input:focus-visible, label.campo select:focus-visible, label.campo textarea:focus-visible,
+label.campo input:focus-visible,
+label.campo select:focus-visible,
+label.campo textarea:focus-visible,
 .input:focus-visible {
   outline: 2px solid var(--foco);
   outline-offset: 1px;
   border-color: var(--foco);
   box-shadow: var(--anel-foco);
 }
-.input:disabled, label.campo input:disabled { background: var(--superficie-hover); color: var(--mudo); cursor: not-allowed; }
+.input:disabled,
+label.campo input:disabled {
+  background: var(--muted);
+  color: var(--disabled-fg);
+  cursor: not-allowed;
+}
 /* readOnly usa o mesmo tratamento visual de campo travado, sem herdar o "not-allowed" */
-.input[readonly], label.campo input[readonly] { background: var(--superficie-hover); color: var(--mudo); }
+.input[readonly],
+label.campo input[readonly] {
+  background: var(--muted);
+  color: var(--mudo);
+}
 
 /* erro por campo: borda + mensagem com id próprio ligada por aria-describedby */
 .input[aria-invalid="true"],
-label.campo input[aria-invalid="true"] { border-color: var(--erro); }
+label.campo input[aria-invalid="true"] {
+  border-color: var(--erro);
+}
 .erro-campo {
   display: block;
   margin-top: var(--e-1);
@@ -415,8 +529,17 @@ label.campo input[aria-invalid="true"] { border-color: var(--erro); }
   font-weight: 600;
   color: var(--erro);
 }
-.form-linha { display: flex; gap: var(--e-3); flex-wrap: wrap; align-items: flex-end; }
-.form-linha > label.campo { flex: 1; min-width: 170px; margin-bottom: 0; }
+.form-linha {
+  display: flex;
+  gap: var(--e-3);
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.form-linha > label.campo {
+  flex: 1;
+  min-width: 170px;
+  margin-bottom: 0;
+}
 
 /* ------- avisos e selos ------- */
 /* moldura de página fora do painel (funil acessa sem sidebar) */
@@ -436,12 +559,24 @@ label.campo input[aria-invalid="true"] { border-color: var(--erro); }
   border-radius: var(--r-sm);
   font-size: var(--t-sm);
   margin-bottom: 14px;
-  background: var(--superficie-hover);
+  background: var(--muted);
   border: 1px solid var(--borda);
 }
-.alerta.erro { background: var(--erro-fundo); color: var(--erro); border-color: var(--erro-borda); }
-.alerta.ok { background: var(--ok-fundo); color: var(--ok); border-color: var(--ok-borda); }
-.alerta.aviso { background: var(--aviso-fundo); color: var(--aviso); border-color: var(--aviso-borda); }
+.alerta.erro {
+  background: var(--erro-fundo);
+  color: var(--erro);
+  border-color: var(--erro-borda);
+}
+.alerta.ok {
+  background: var(--ok-fundo);
+  color: var(--ok);
+  border-color: var(--ok-borda);
+}
+.alerta.aviso {
+  background: var(--aviso-fundo);
+  color: var(--aviso);
+  border-color: var(--aviso-borda);
+}
 
 .selo {
   display: inline-block;
@@ -449,31 +584,51 @@ label.campo input[aria-invalid="true"] { border-color: var(--erro); }
   border-radius: var(--r-pill);
   font-size: var(--t-xs);
   font-weight: 600;
-  background: var(--superficie-hover);
-  color: var(--mudo);
+  background: var(--badge-neutro-bg);
+  color: var(--badge-neutro-fg);
 }
 /* `.neutro` existe com nome para o par ativo/inativo não depender do default,
    que era usado como "neutro" sem dizer — e virava `aviso`/`erro` sem critério. */
-.selo.neutro { background: var(--superficie-hover); color: var(--mudo); }
+.selo.neutro {
+  background: var(--badge-neutro-bg);
+  color: var(--badge-neutro-fg);
+}
 /* marca suave: usada no estado neutro de destaque e em realce de linha */
 .selo.marca {
-  background: var(--teal-suave);
-  color: var(--teal-escuro);
+  background: var(--badge-marca-bg);
+  color: var(--badge-marca-fg);
 }
-.selo.ok { background: var(--ok-fundo); color: var(--ok); }
-.selo.erro { background: var(--erro-fundo); color: var(--erro); }
-.selo.aviso { background: var(--aviso-fundo); color: var(--aviso); }
+.selo.ok {
+  background: var(--badge-ok-bg);
+  color: var(--badge-ok-fg);
+}
+.selo.erro {
+  background: var(--badge-erro-bg);
+  color: var(--badge-erro-fg);
+}
+.selo.aviso {
+  background: var(--badge-aviso-bg);
+  color: var(--badge-aviso-fg);
+}
+.selo.info {
+  background: var(--badge-info-bg);
+  color: var(--badge-info-fg);
+}
 
 /* ------- esqueleto de carregamento ------- */
 .esqueleto {
-  background: linear-gradient(90deg, var(--superficie-hover), var(--superficie-linha), var(--superficie-hover));
+  background: linear-gradient(90deg, var(--muted), var(--surface-sunken), var(--muted));
   background-size: 200% 100%;
   border-radius: var(--r-sm);
   animation: brilhar 1.4s ease-in-out infinite;
 }
 @keyframes brilhar {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
 }
 
 /* ------- login ------- */
@@ -491,23 +646,43 @@ label.campo input[aria-invalid="true"] { border-color: var(--erro); }
   border: 1px solid var(--borda);
   border-radius: var(--radius);
   padding: var(--e-5) var(--e-5) var(--e-6);
-  box-shadow: var(--sombra-2);
+  box-shadow: var(--shadow-3);
 }
-.login-card h1 { font-size: var(--t-lg); margin-bottom: var(--e-1); }
-.login-card .sub { color: var(--mudo); font-size: var(--t-sm); margin: 0 0 20px; }
-.login-card .btn { width: 100%; margin-top: var(--e-2); }
+.login-card h1 {
+  font-size: var(--t-lg);
+  margin-bottom: var(--e-1);
+}
+.login-card .sub {
+  color: var(--mudo);
+  font-size: var(--t-sm);
+  margin: 0 0 20px;
+}
+.login-card .btn {
+  width: 100%;
+  margin-top: var(--e-2);
+}
 
-.lista-limpa { list-style: none; padding: 0; margin: 0; }
+.lista-limpa {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
 /* a lista é feita de `<li>`: o separador vai no item, não num div solto */
-.lista-limpa > li { padding: var(--e-2) 0; border-bottom: 1px solid var(--superficie-hover); }
-.lista-limpa > li:last-child { border-bottom: 0; }
-.lista-limpa li:last-child { border-bottom: 0; }
+.lista-limpa > li {
+  padding: var(--e-2) 0;
+  border-bottom: 1px solid var(--superficie-hover);
+}
+.lista-limpa > li:last-child {
+  border-bottom: 0;
+}
 
 /* ------- responsivo -------
    Abaixo de 900px a sidebar vira barra superior rolável: o painel era
    inutilizável em celular (230px fixos de 310px de viewport). */
 @media (max-width: 900px) {
-  .shell { flex-direction: column; }
+  .shell {
+    flex-direction: column;
+  }
   .sidebar {
     width: 100%;
     flex: 0 0 auto;
@@ -518,28 +693,67 @@ label.campo input[aria-invalid="true"] { border-color: var(--erro); }
     overflow-x: auto;
     position: sticky;
     top: 0;
-    z-index: 10;
+    z-index: var(--z-sticky);
   }
-  .sidebar .marca { padding: 0 var(--e-2) 0 0; flex: 0 0 auto; font-size: var(--t-base); }
-  .sidebar .marca small { display: none; }
-  .menu-item { white-space: nowrap; flex: 0 0 auto; padding: var(--e-2) var(--e-3); }
-  .sidebar .rodape { margin-top: 0; margin-left: auto; border-top: 0; white-space: nowrap; padding: 0 0 0 var(--e-2); }
-  .conteudo { padding: var(--e-4); }
-  .titulo-pagina h1 { font-size: var(--t-lg); }
-  .cartao { padding: var(--e-4); }
+  .sidebar .marca {
+    padding: 0 var(--e-2) 0 0;
+    flex: 0 0 auto;
+    font-size: var(--t-base);
+  }
+  .sidebar .marca small {
+    display: none;
+  }
+  .menu-item {
+    white-space: nowrap;
+    flex: 0 0 auto;
+    padding: var(--e-2) var(--e-3);
+  }
+  .sidebar .rodape {
+    margin-top: 0;
+    margin-left: auto;
+    border-top: 0;
+    white-space: nowrap;
+    padding: 0 0 0 var(--e-2);
+  }
+  .conteudo {
+    padding: var(--e-4);
+  }
+  .titulo-pagina h1 {
+    font-size: var(--t-lg);
+  }
+  .cartao {
+    padding: var(--e-4);
+  }
   /* tabela larga continua rolando; o dedo pega melhor com coluna mínima */
-  table.tabela th, table.tabela td { padding: var(--e-2); }
+  table.tabela th,
+  table.tabela td {
+    padding: var(--e-2);
+  }
 }
 
 @media (max-width: 560px) {
-  .form-linha { flex-direction: column; align-items: stretch; }
-  .indicadores { grid-template-columns: 1fr 1fr; }
-  .indicadores dd { font-size: var(--t-lg); }
-  .conteudo { padding: var(--e-3); }
+  .form-linha {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .indicadores {
+    grid-template-columns: 1fr 1fr;
+  }
+  .indicadores dd {
+    font-size: var(--t-lg);
+  }
+  .conteudo {
+    padding: var(--e-3);
+  }
   /* o link precisa quebrar, senão empurra a tabela inteira */
-  .quebra { word-break: break-word; }
+  .quebra {
+    word-break: break-word;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .esqueleto, .btn[aria-busy="true"]::before { animation: none; }
+  .esqueleto,
+  .btn[aria-busy="true"]::before {
+    animation: none;
+  }
 }
