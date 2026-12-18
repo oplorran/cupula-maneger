@@ -3,13 +3,36 @@
  *
  * Campos lidos do payload (mesmo contrato do sistema anterior):
  *  - code/transaction_code: id do pedido
- *  - sale_status_enum: status (mapa abaixo); sale_status_detail refina refund/chargeback
+ *  - sale_status_enum: status (numérico, ou o rótulo textual que a Perfect Pay
+ *    também manda); sale_status_detail refina refund/chargeback
  *  - customer: { email, full_name, phone_area_code, phone_number }
  *  - product: { name, code, external_reference }
  *  - sale_amount/amount, commission[affiliate].commission_amount/affiliation_code
- *  - metadata: { src, utm_source, utm_campaign, utm_content, lang, fbc, fbp, url }
+ *  - metadata: { src, ref, utm_source, utm_campaign, utm_content, lang, url,
+ *    _fbc, fbc, fbclid, _fbp, fbp }
  *  - token: token de validacao configurado em PERFECTPAY_WEBHOOK_TOKEN
  */
+
+/** O `fbc` só vale na forma `fb.<subdominio>.<timestamp>.<fbclid>` (RN016). */
+function normalizarFbc(bruto: string): string | null {
+  const v = bruto.trim();
+  if (!v) return null;
+  // Aceita o `fbclid` cru, que é como ele aparece quando o funil só guarda o id.
+  if (!v.startsWith("fb.")) return /^[A-Za-z0-9_-]{10,}$/.test(v) ? `fb.1.${Date.now()}.${v}` : null;
+  const partes = v.split(".");
+  if (partes.length < 4) return null;
+  const clid = partes.slice(3).join(".");
+  if (!/^[A-Za-z0-9_-]{6,}$/.test(clid)) return null;
+  const sub = /^[0-9]+$/.test(partes[1] || "") ? partes[1] : "1";
+  const quando = /^[0-9]+$/.test(partes[2] || "") ? partes[2] : String(Date.now());
+  return `fb.${sub}.${quando}.${clid}`;
+}
+
+function normalizarFbp(bruto: string): string | null {
+  const v = bruto.trim();
+  if (!v) return null;
+  return /^fb\.\d+\.\d+\.[A-Za-z0-9_-]+$/.test(v) ? v : null;
+}
 
 export type PedidoPerfect = {
   pedido: string;
@@ -49,6 +72,51 @@ const STATUS: Record<string, string> = {
   "16": "pending",
 };
 
+/**
+ * O vocabulário textual da própria Perfect Pay.
+ *
+ * `sale_status_enum` chega numérico no formato documentado, mas o webhook real
+ * também manda o rótulo ("approved") em parte das entregas — medido em 5 dos 65
+ * logs de 18/12. Sem este mapa o rótulo caía em `unknown`, a venda não gerava
+ * Purchase (que exige `approved`) e entrava no faturamento valendo zero.
+ *
+ * `rejected` vira `cancelled` de propósito: o vocabulário gravado é
+ * `unknown|pending|approved|cancelled|refunded|chargeback|abandoned`, e é
+ * comparado literalmente no painel, no dashboard e em `afiliado-desempenho`.
+ * Gravar `rejected` cru faria a venda sumir da receita sem erro nenhum.
+ */
+const STATUS_TEXTO: Record<string, string> = {
+  none: "unknown",
+  pending: "pending",
+  in_process: "pending",
+  in_mediation: "pending",
+  in_review: "pending",
+  approved: "approved",
+  authorized: "approved",
+  completed: "approved",
+  rejected: "cancelled",
+  cancelled: "cancelled",
+  expired: "cancelled",
+  checkout_error: "cancelled",
+  refunded: "refunded",
+  charged_back: "chargeback",
+  chargeback: "chargeback",
+  precheckout: "abandoned",
+  abandoned: "abandoned",
+};
+
+/** Status a partir do enum, numérico ou textual. Fora de tudo: `unknown`. */
+function statusDe(valor: string, detalhe: string) {
+  const bruto = valor.trim().toLowerCase();
+  // `unknown` gravando (e não 400) é decisão de produto: enum novo da Perfect
+  // Pay não pode fazer a venda nunca nascer. `unknown` não rebaixa `approved`.
+  let status = STATUS[bruto] || STATUS_TEXTO[bruto] || "unknown";
+  const detail = detalhe.toLowerCase();
+  if (detail.includes("chargeback") || detail.includes("charged_back")) status = "chargeback";
+  else if (detail.includes("refund") || detail.includes("devolvid")) status = "refunded";
+  return status;
+}
+
 function num(v: unknown) {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -57,7 +125,9 @@ function num(v: unknown) {
 function ehCredito(produto: string, external?: string | null, code?: string | null) {
   const t = `${produto} ${external || ""} ${code || ""}`.toLowerCase();
   if (/^app:/i.test(String(external || ""))) return true;
-  return /credito|cr[eé]dito|top.?up|recarga/.test(t);
+  // `credits` no plural é o que o produto real usa ("Credits - 2700"); só
+  // `credito|recarga` deixava a recarga disparar Purchase e comissão.
+  return /credito|cr[eé]dito|credits?|top.?up|recarga/.test(t);
 }
 
 export function lerPedidoPerfect(body: Record<string, unknown>): PedidoPerfect {
@@ -65,12 +135,6 @@ export function lerPedidoPerfect(body: Record<string, unknown>): PedidoPerfect {
   const product = (body.product || {}) as Record<string, unknown>;
   const metadata = (body.metadata || {}) as Record<string, unknown>;
   const commissions = Array.isArray(body.commission) ? (body.commission as Record<string, unknown>[]) : [];
-
-  const statusEnum = String(body.sale_status_enum ?? body.saleStatusEnum ?? "0");
-  let status = STATUS[statusEnum] || "unknown";
-  const detail = String(body.sale_status_detail || "").toLowerCase();
-  if (detail.includes("chargeback") || detail.includes("charged_back")) status = "chargeback";
-  else if (detail.includes("refund") || detail.includes("devolvid")) status = "refunded";
 
   const afiliada =
     commissions.find((c) => {
@@ -80,8 +144,12 @@ export function lerPedidoPerfect(body: Record<string, unknown>): PedidoPerfect {
 
   const codigoMeta = String(metadata.src || metadata.utm_source || "").trim().toUpperCase() || null;
   const codigoAfil = afiliada ? String(afiliada.affiliation_code || "").trim().toUpperCase() : null;
+  // `ref` é o código no `metadata` real; `src` é o legado e fica por baixo. A
+  // comissão (afiliada do próprio payload) vence os dois.
+  const codigoRef = String(metadata.ref || "").trim().toUpperCase() || null;
   const codigo =
     (codigoAfil && /^PPA/i.test(codigoAfil) ? codigoAfil : null) ||
+    (codigoRef && /^PPA/i.test(codigoRef) ? codigoRef : null) ||
     (codigoMeta && /^PPA/i.test(codigoMeta) ? codigoMeta : null) ||
     codigoAfil ||
     null;
@@ -93,9 +161,13 @@ export function lerPedidoPerfect(body: Record<string, unknown>): PedidoPerfect {
   const phone = String(customer.phone_number || "");
   const telefone = area && phone ? `+${area}${phone}` : phone || null;
 
+  const pedidoId = body.code || body.transaction_code || (body.pedido as string) || `PP_${Date.now()}`;
+  const statusEnum = String(body.sale_status_enum ?? body.saleStatusEnum ?? "0");
+  const detalhe = String(body.sale_status_detail || "");
+
   return {
-    pedido: String(body.code || body.transaction_code || `PP_${Date.now()}`),
-    status,
+    pedido: String(pedidoId),
+    status: statusDe(statusEnum, detalhe),
     email: customer.email ? String(customer.email).trim().toLowerCase() : null,
     nome: customer.full_name ? String(customer.full_name) : null,
     telefone,
@@ -105,8 +177,8 @@ export function lerPedidoPerfect(body: Record<string, unknown>): PedidoPerfect {
     moeda: "BRL",
     codigo,
     credito: ehCredito(produtoNome, external, productCode),
-    fbc: metadata.fbc ? String(metadata.fbc) : null,
-    fbp: metadata.fbp ? String(metadata.fbp) : null,
+    fbc: normalizarFbc(String(metadata._fbc || metadata.fbc || metadata.fbclid || "")) || null,
+    fbp: normalizarFbp(String(metadata._fbp || metadata.fbp || "")) || null,
     funil: String(metadata.utm_campaign || metadata.src || "perfectpay"),
     idioma: String(metadata.utm_content || metadata.lang || ""),
     url: metadata.url ? String(metadata.url) : null,

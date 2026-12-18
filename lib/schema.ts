@@ -417,6 +417,9 @@ async function corpoDoSchema(q: typeof sql) {
     CREATE INDEX IF NOT EXISTS webhook_logs_criado_idx ON webhook_logs (criado_em DESC);
     -- Coluna posterior a primeira versao; ADD COLUMN mantem a migracao idempotente.
     ALTER TABLE webhook_logs ADD COLUMN IF NOT EXISTS assinatura text;
+    -- Motivo da recusa (403:invalid_token), nulo quando a entrega foi aceita.
+    -- Sem isso a recusa era invisível: acontece antes da inserção de auditoria.
+    ALTER TABLE webhook_logs ADD COLUMN IF NOT EXISTS recusa text;
     -- Assinatura HMAC do corpo identifica a reentrega exata. O índice é parcial
     -- porque sem HMAC configurado a coluna é nula e todas as linhas ficariam em
     -- conflito entre si (só o primeiro webhook seria registrado).

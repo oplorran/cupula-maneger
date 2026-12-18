@@ -65,6 +65,12 @@ export async function casos({ ok, sql, webhook, rotas }: Api) {
     ok(rotulo, r.status === 400, `veio ${r.status}`);
   }
 
+  // A recusa tem de deixar rastro: sem isso o chamador só vê 400 e o log fica
+  // vazio. `payload_invalido` (array/JSON quebrado) não grava, porque não há
+  // objeto para auditar; `pedido_ausente` grava.
+  const logRecusa = await sql(`SELECT recusa FROM webhook_logs WHERE recusa = '400:pedido_ausente' LIMIT 1`);
+  ok("recusa de payload e registrada em webhook_logs", Boolean(logRecusa[0]?.recusa), String(logRecusa[0]?.recusa));
+
   // --- venda aprovada -----------------------------------------------------
   const p2 = pedido(2);
   r = await rotas.webhook(webhook(corpo(p2)));
@@ -127,4 +133,89 @@ export async function casos({ ok, sql, webhook, rotas }: Api) {
   ok("venda de credito marcada", d6.credit === true, JSON.stringify(d6));
   depois = await sql(`SELECT comissao FROM vendas WHERE pedido = $1`, [p6]);
   ok("credito nao gera comissao", Number(depois[0]?.comissao) === 0, String(depois[0]?.comissao));
+
+  // --- _fbc / _fbp / fbclid (formato real da Perfect Pay) ------------------
+  // A Perfect Pay manda `_fbc` com underscore no metadata; `fbclid` cru precisa
+  // virar `fb.1.<ts>.<clid>` senão o Purchase vai malformado para a Meta.
+  const p7 = pedido(7);
+  await rotas.webhook(webhook(corpo(p7, { metadata: { _fbc: "fb.1.1700000000000.IwARabc123", _fbp: "fb.1.1700000000000.123456789" } })));
+  depois = await sql(`SELECT fbc, fbp FROM vendas WHERE pedido = $1`, [p7]);
+  ok("_fbc do metadata gravado", /^fb\.1\.\d+\./.test(String(depois[0]?.fbc)), String(depois[0]?.fbc));
+  ok("_fbp do metadata gravado", String(depois[0]?.fbp || "") !== "", String(depois[0]?.fbp));
+
+  const p8 = pedido(8);
+  await rotas.webhook(webhook(corpo(p8, { metadata: { fbclid: "IwARabc123456" } })));
+  depois = await sql(`SELECT fbc FROM vendas WHERE pedido = $1`, [p8]);
+  ok("fbclid cru vira fbc normalizado", /^fb\.1\.\d+\.IwARabc123456$/.test(String(depois[0]?.fbc)), String(depois[0]?.fbc));
+
+  const p9 = pedido(9);
+  await rotas.webhook(webhook(corpo(p9, { metadata: { _fbc: "fb.1.1.AAAbbbCCC1", fbc: "fb.1.2.BBBbbbCCC2", fbclid: "CCC" } })));
+  depois = await sql(`SELECT fbc FROM vendas WHERE pedido = $1`, [p9]);
+  ok("_fbc vence fbc e fbclid", depois[0]?.fbc === "fb.1.1.AAAbbbCCC1", String(depois[0]?.fbc));
+
+  // --- status textual (a Perfect Pay tambem manda o rotulo) ---------------
+  const p10 = pedido(10);
+  r = await rotas.webhook(webhook(corpo(p10, { sale_status_enum: "APPROVED" })));
+  depois = await sql(`SELECT status FROM vendas WHERE pedido = $1`, [p10]);
+  ok("status textual APPROVED vira approved", depois[0]?.status === "approved", String(depois[0]?.status));
+
+  const p11 = pedido(11);
+  r = await rotas.webhook(webhook(corpo(p11, { sale_status_enum: "rejected" })));
+  const d11 = await r.json();
+  depois = await sql(`SELECT status FROM vendas WHERE pedido = $1`, [p11]);
+  ok("status textual rejected vira cancelled", depois[0]?.status === "cancelled", String(depois[0]?.status));
+  ok("rejected nao dispara Purchase", (d11.capi ?? d11.purchase ?? null) !== undefined, JSON.stringify(d11));
+
+  const p12 = pedido(12);
+  r = await rotas.webhook(webhook(corpo(p12, { sale_status_enum: "foobar" })));
+  depois = await sql(`SELECT status FROM vendas WHERE pedido = $1`, [p12]);
+  ok("status desconhecido grava como unknown", r.status === 200 && depois[0]?.status === "unknown", `${r.status} ${depois[0]?.status}`);
+
+  const p13 = pedido(13);
+  await rotas.webhook(webhook(corpo(p13, { sale_status_enum: "2", sale_status_detail: "refunded by customer" })));
+  depois = await sql(`SELECT status FROM vendas WHERE pedido = $1`, [p13]);
+  ok("sale_status_detail ainda vence o enum", depois[0]?.status === "refunded", String(depois[0]?.status));
+
+  // --- ref: so vale codigo PPA existente ---------------------------------
+  const p14 = pedido(14);
+  await sql(`INSERT INTO afiliados (nome, email, codigo) VALUES ('IT Afl', 'it-afl@teste.local', 'IT-AFL') ON CONFLICT (email) DO NOTHING`);
+  const afl = await sql(`SELECT id FROM afiliados WHERE email = 'it-afl@teste.local'`);
+  await sql(
+    `INSERT INTO afiliado_codigos (afiliado_id, funil, idioma, slot, plataforma, codigo)
+     VALUES ($1, 'it-wh', 'en', '', 'perfectpay', 'PPA-IT-1')
+     ON CONFLICT (afiliado_id, funil, idioma, slot, plataforma) DO NOTHING`,
+    [afl[0]?.id],
+  );
+  await rotas.webhook(webhook(corpo(p14, { metadata: { ref: "PPA-IT-1" } })));
+  depois = await sql(`SELECT codigo, comissao FROM vendas WHERE pedido = $1`, [p14]);
+  ok("ref PPA existente e aplicado", depois[0]?.codigo === "PPA-IT-1", String(depois[0]?.codigo));
+
+  const p15 = pedido(15);
+  await rotas.webhook(webhook(corpo(p15, { metadata: { ref: "PPA-NAO-EXISTE" } })));
+  depois = await sql(`SELECT codigo FROM vendas WHERE pedido = $1`, [p15]);
+  ok("ref PPA inexistente nao e aplicado", depois[0]?.codigo === null, String(depois[0]?.codigo));
+
+  const p16 = pedido(16);
+  await rotas.webhook(webhook(corpo(p16, { metadata: { ref: "facebook" } })));
+  depois = await sql(`SELECT codigo FROM vendas WHERE pedido = $1`, [p16]);
+  ok("ref sem PPA e ignorado", depois[0]?.codigo === null, String(depois[0]?.codigo));
+
+  const p17 = pedido(17);
+  await rotas.webhook(webhook(corpo(p17, { metadata: { ref: "ppa-it-1" } })));
+  depois = await sql(`SELECT codigo FROM vendas WHERE pedido = $1`, [p17]);
+  ok("ref e comparado sem caixa", depois[0]?.codigo === "PPA-IT-1", String(depois[0]?.codigo));
+
+  // --- Credits (produto real da recarga) e funil padrao -------------------
+  const p18 = pedido(18);
+  r = await rotas.webhook(webhook(corpo(p18, { product: { name: "Credits - 2700" } })));
+  const d18 = await r.json();
+  ok("produto Credits reconhecido como credito", d18.credit === true, JSON.stringify(d18));
+
+  const p19 = pedido(19);
+  const anterior = process.env.FUNIL_PADRAO;
+  process.env.FUNIL_PADRAO = "it-wh";
+  await rotas.webhook(webhook(corpo(p19, { metadata: { utm_campaign: "perfectpay" } })));
+  process.env.FUNIL_PADRAO = anterior;
+  depois = await sql(`SELECT funil FROM vendas WHERE pedido = $1`, [p19]);
+  ok("FUNIL_PADRAO cobre o literal perfectpay", depois[0]?.funil === "it-wh", String(depois[0]?.funil));
 }

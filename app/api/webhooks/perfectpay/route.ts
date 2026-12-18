@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { compraNoCapi, funilDoEvento } from "@/lib/capi";
 import { sql, transaction } from "@/lib/db";
 import { lerPedidoPerfect } from "@/lib/perfectpay";
+import { codigoDeAfiliadoValido } from "@/lib/perfectpay-codigo";
 import { enriquecimentoDoEmail } from "@/lib/enriquecimento";
 import { hostDaUrl, hostDoCodigo } from "@/lib/pixel-resolver";
 import { garantirSchema } from "@/lib/schema";
@@ -47,22 +48,38 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "json_invalido" }, { status: 400 });
   }
 
+  // A recusa era invisível: acontece antes do log de auditoria, então um token
+  // errado ou um payload sem pedido não deixava rastro nenhum e só restava
+  // adivinhar. Passa a registrar `recusa` quando já existe corpo para auditar.
+  const recusar = async (erro: string, status: number) => {
+    try {
+      await sql(
+        `INSERT INTO webhook_logs (plataforma, raw, payload, headers, ip, recusa)
+         VALUES ('perfectpay', $1, $2::jsonb, $3::jsonb, $4, $5)`,
+        [
+          mascararRaw(raw.slice(0, 200_000), payload),
+          JSON.stringify(payload),
+          JSON.stringify(Object.fromEntries(req.headers.entries())),
+          ipDoCorpo(payload) || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || null,
+          `${status}:${erro}`,
+        ],
+      );
+    } catch (e) {
+      console.error("[perfectpay] log recusa", e instanceof Error ? e.message : e);
+    }
+    return NextResponse.json({ error: erro }, { status });
+  };
+
   const token = autenticarToken(req, payload);
-  if (!token.ok) {
-    return NextResponse.json({ error: token.erro }, { status: token.status });
-  }
+  if (!token.ok) return recusar(token.erro, token.status);
 
   // Validação antes do HMAC: corpo malformado é erro do chamador (400), não
-  // falha de credencial. Também evita guardar lixo autenticado na auditoria.
+  // falha de credencial.
   const validacao = validarPayload(payload);
-  if (!validacao.ok) {
-    return NextResponse.json({ error: validacao.erro }, { status: 400 });
-  }
+  if (!validacao.ok) return recusar(validacao.erro, 400);
 
   const assinatura = verificarAssinatura(req, raw, payload);
-  if (!assinatura.ok) {
-    return NextResponse.json({ error: assinatura.erro }, { status: assinatura.status });
-  }
+  if (!assinatura.ok) return recusar(assinatura.erro, assinatura.status);
 
   const ip = ipDoCorpo(payload) || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || req.headers.get("cf-connecting-ip") || null;
 
@@ -98,6 +115,10 @@ export async function POST(req: Request) {
   const pedido = lerPedidoPerfect(payload);
   if (pedido.teste) return NextResponse.json({ ok: true, received: true, test: true });
 
+  // O `ref` só vale se for código real da plataforma (RN025): ele define
+  // afiliado, comissão e pixel. Sem código válido a venda segue como produtor.
+  pedido.codigo = await codigoDeAfiliadoValido(pedido.codigo);
+
   try {
     await garantirSchema();
 
@@ -106,7 +127,12 @@ export async function POST(req: Request) {
     // sem pixel. O host (da URL ou do código do afiliado) é o que aponta para
     // um funil cadastrado, então ele decide.
     const hostDaVenda = hostDaUrl(pedido.url || "") || (pedido.codigo ? await hostDoCodigo(pedido.codigo).catch(() => "") : "");
-    const funil = await funilDoEvento(pedido.funil, hostDaVenda);
+    // Ordem do funil (RN011): host > ref (já validado) > utm_campaign; o padrão
+    // por env só entra sobre o literal "perfectpay", que não é slug e deixava a
+    // venda num funil inexistente — logo sem pixel de produtor.
+    const funilBruto = await funilDoEvento(pedido.funil, hostDaVenda);
+    const funilPadrao = String(process.env.FUNIL_PADRAO || "").trim().toLowerCase();
+    const funil = funilBruto === "perfectpay" && funilPadrao ? funilPadrao : funilBruto;
 
     // O metadata da PerfectPay quase nunca traz fbc/fbp; o navegador do
     // comprador (upsell) trouxe. Sem isso o Purchase sai cego — e o dado

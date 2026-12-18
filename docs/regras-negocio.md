@@ -121,6 +121,9 @@ dono do código do afiliado). `utm_campaign` só vale quando não há host.
 **Motivo:** `utm_campaign` quase nunca é o slug; gravar cru deixava a venda com
 um funil inexistente e o Purchase sem pixel.
 
+**Completada pela RN020:** quando nem host nem slug existem, o funil cai em
+`FUNIL_PADRAO` em vez do literal `perfectpay`.
+
 ## Purchase na CAPI
 
 ### RN012 — Venda aprovada dispara Purchase, com espera do resultado
@@ -254,3 +257,78 @@ previsto em RN de pixel).
 **Pendência conhecida (fora do plano de finalização):** não existe versão de
 chave no envelope. Guardar o id da chave em vez do prefixo fixo `v1` permitiria
 rotação com dois segredos ativos e `decifrar` saberia qual usar.
+
+## Contrato real do payload (18/12)
+
+O webhook real da Perfect Pay não segue só o formato documentado: manda
+`metadata._fbc` (com underscore), `metadata.ref`, `sale_status_enum` textual em
+parte das entregas e `product` como objeto. Medido em 65 entregas de 18/12.
+
+### RN024 — `sale_status_enum` aceita o rótulo textual
+
+**Descrição:** além do enum numérico documentado, o status é lido do rótulo
+textual (`approved`, `rejected`, `charged_back`...), sem diferenciar caixa.
+`sale_status_detail` continua refinando reembolso e chargeback.
+
+**Motivo:** 5 das 65 entregas reais vieram com `"approved"` textual. O mapa só
+tinha chaves numéricas, então o rótulo virava `unknown`: a venda não disparava
+Purchase (que exige `approved`) e entrava no faturamento valendo zero.
+
+**Exceção:** `rejected` é gravado como `cancelled` porque é o vocabulário
+comparado literalmente pelo painel, dashboard e `afiliado-desempenho`; gravar
+`rejected` cru tiraria a venda da receita em silêncio.
+
+### RN025 — `ref` só atribui afiliado se for código real da plataforma
+
+**Descrição:** o código vem de `commission[affiliate].affiliation_code`, depois
+`metadata.ref`, depois `metadata.src`/`utm_source`. O `ref` só é aplicado se
+começar com `PPA` **e** existir em `afiliado_codigos` com
+`plataforma = 'perfectpay'`, comparado sem caixa.
+
+**Motivo:** `codigo` não é rótulo: define afiliado, comissão e, via
+`hostDoCodigo`, o domínio e o PIXEL do Purchase. `ref` de produtor ou inventado
+troca o pixel de destino e credita comissão a ninguém.
+
+**Exceção:** falha de banco na consulta mantém a atribuição (fail-open), porque
+descartar por indisponibilidade perde a comissão do afiliado.
+
+### RN026 — `_fbc`/`_fbp` são lidos e normalizados
+
+**Descrição:** `fbc` vem de `metadata._fbc`, depois `metadata.fbc`, depois
+`metadata.fbclid` cru; `fbp` vem de `metadata._fbp`/`metadata.fbp`. Os dois
+passam por normalização de forma e o inválido vira nulo.
+
+**Motivo:** a Perfect Pay manda `_fbc` com underscore e o código só lia `fbc`,
+então o Purchase saía sem o parâmetro de atribuição. `fbclid` cru no banco
+ficaria fora da forma `fb.<sub>.<ts>.<clid>` da RN016.
+
+### RN027 — Status fora do mapa grava como `unknown`, não recusa
+
+**Descrição:** `sale_status_enum` numérico ou textual desconhecido vira
+`unknown` e a venda é gravada.
+
+**Motivo:** um status novo da Perfect Pay não pode fazer a venda nunca nascer.
+`unknown` não rebaixa `approved` (RN009), então o dano de aceitar é menor que o
+de recusar.
+
+### RN028 — Recusa é registrada na auditoria
+
+**Descrição:** 400/401/403 gravam `webhook_logs.recusa` no formato
+`<status>:<motivo>` antes de responder.
+
+**Motivo:** a recusa acontece antes da inserção de auditoria, então token errado
+ou payload sem pedido não deixava rastro e só restava adivinhar. `payload` que
+nem chega a ser objeto (`[]`, JSON quebrado) não grava, porque não há o que
+auditar.
+
+### RN029 — `FUNIL_PADRAO` é o último recurso do funil
+
+**Descrição:** a ordem é host > código de afiliado (RN011) > `utm_campaign` >
+`FUNIL_PADRAO`, aplicada sobre o literal `perfectpay`.
+
+**Motivo:** `utm_campaign` cru e `perfectpay` não são slug; sem padrão a venda
+cai em funil inexistente e o Purchase fica sem pixel. Só existe um funil
+cadastrado hoje.
+
+**Exceção:** sem `FUNIL_PADRAO` o comportamento antigo (literal `perfectpay`)
+continua valendo.
