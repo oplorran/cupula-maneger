@@ -232,3 +232,25 @@ que custou caro: `content-length: undefined` não é omitido pelo undici, ele ma
 o header inválido, então a chave precisa ser apagada. `transfer-encoding:
 chunked` e `expect: 100-continue` também são recusados. GET não sofria, o que
 escondia o problema.
+
+## Criptografia e segredos
+
+### RN023 — Rotação de `AUTH_SECRET` falha em silêncio
+
+**Descrição:** `AUTH_SECRET` deriva, por SHA-256, a chave AES-256-GCM de
+`lib/cripto.ts`. O valor cifrado guarda só o prefixo de versão (`v1`), nunca a
+chave: `decifrar` de um token cifrado com outro segredo cai no `catch`,
+devolve `""` e o chamador trata como "sem token".
+
+**Consequência:** trocar o segredo sem re-cifrar faz **todo pixel de domínio
+sumir de uma vez** — o CAPI para de sair e o Purchase vai para a fila de
+retentativa, sem erro novo no log (é o mesmo caminho de um domínio sem token,
+previsto em RN de pixel).
+
+**Requisito da rotação:** re-cifrar com o segredo novo as colunas
+`pixel_produtor.pixel_token`, `afiliado_dominios.pixel_token` e
+`dominios_sistema.pixel_token` antes de o processo subir com o valor novo.
+
+**Pendência conhecida (fora do plano de finalização):** não existe versão de
+chave no envelope. Guardar o id da chave em vez do prefixo fixo `v1` permitiria
+rotação com dois segredos ativos e `decifrar` saberia qual usar.
