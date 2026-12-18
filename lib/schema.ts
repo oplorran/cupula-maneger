@@ -468,6 +468,28 @@ async function corpoDoSchema(q: typeof sql) {
     );
     CREATE INDEX IF NOT EXISTS capi_retentativas_fila_idx ON capi_retentativas (resolvido, proxima_em);
 
+    -- Enriquecimento do comprador vindo do navegador (fbc/fbp/IP), chaveado pelo
+    -- e-mail. Existe como tabela propria porque o upsell roda DEPOIS do checkout
+    -- mas ANTES do webhook da Perfect Pay: quando o webhook chega a venda nem
+    -- existe, entao gravar so na venda perderia o dado. O e-mail e a cola
+    -- (o comprador digitou no checkout), por isso e a chave.
+    CREATE TABLE IF NOT EXISTS enriquecimentos (
+      email text PRIMARY KEY,
+      fbc text,
+      fbp text,
+      visitor_id text,
+      ip_address text,
+      user_agent text,
+      criado_em timestamptz NOT NULL DEFAULT now(),
+      atualizado_em timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS enriquecimentos_atualizado_idx ON enriquecimentos (atualizado_em DESC);
+
+    -- fbc/fbp na venda: o webhook quase nunca os recebe no metadata e sem eles o
+    -- Purchase perde correspondencia. Preenchidos pelo enriquecimento acima.
+    ALTER TABLE vendas ADD COLUMN IF NOT EXISTS fbc text;
+    ALTER TABLE vendas ADD COLUMN IF NOT EXISTS fbp text;
+
     CREATE TABLE IF NOT EXISTS leads (
       id serial PRIMARY KEY,
       visitor_id text,

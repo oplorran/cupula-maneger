@@ -1,0 +1,18 @@
+feat(enrich): Purchase enriquecido pelo navegador do comprador
+
+O webhook da Perfect Pay quase nunca traz fbc/fbp no metadata, entao todo
+Purchase saia sem correspondencia. O comprador aprovado cai no upsell, no mesmo
+navegador, com os cookies _fbc/_fbp ainda vivos: e a unica chance de captura-los.
+
+- enriquecimentos: tabela chaveada pelo e-mail. Precisava ser neutra porque o
+  upsell roda antes do webhook (venda ainda nao existe) e o webhook pode chegar
+  antes do enriquecimento; gravar so na venda perderia um dos lados.
+- POST /api/enrich-purchase: rota publica, valida e completa o formato do fbc,
+  freia a 20/min por IP e repassa o dado as vendas do e-mail em 24 h.
+- compraNoCapi: usa IP do comprador quando o enriquecimento existe (RN014).
+- Reenvio: Purchase que nunca levou fbc sai de novo com o PEDIDO como event_id.
+  A Meta deduplica por (event_name, event_id), entao corrigir a correspondencia
+  nao duplica a compra. O criterio e "nenhum envio com fbc", nao fb_success:
+  em ambiente sem pixel todo envio falha e a fila de retentativa e quem resolve.
+
+Regras RN015..RN018 e QAs qa-f5.enrich/reenvio. Fases 2, 3 e 4 sem regressao.

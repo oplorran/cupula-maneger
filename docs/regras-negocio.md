@@ -144,3 +144,46 @@ Purchase de uma venda aprovada evaporava sem fila e sem log.
 
 **Motivo:** o header do proxy entrega IPv6, que a Meta já recebia; o IPv4 do
 comprador é sinal de correspondência e estava sendo descartado.
+
+## Enriquecimento do Purchase (`/api/enrich-purchase`)
+
+### RN015 — O enriquecimento é chaveado pelo e-mail
+
+**Descrição:** o `fbc`/`fbp` enviados pelo navegador são gravados em
+`enriquecimentos` (chave: e-mail em minúsculas) e repassados às vendas do mesmo
+e-mail nas últimas 24 h. Não sobrescreve valor já gravado.
+
+**Motivo:** o upsell roda depois do checkout e antes do webhook. Quando o dado
+chega, a venda ainda pode não existir; quando o webhook chega, o dado pode não
+ter chegado. Gravar só na venda perderia o caso "antes"; a tabela neutra atende
+as duas ordens.
+
+### RN016 — Formato do `fbc` é validado e completado
+
+**Descrição:** `fbclid` cru vira `fb.1.<agora>.<fbclid>`; `fbc` fora de
+`fb.<sub>.<ts>.<clid>` é recusado; `fbp` precisa de
+`fb.<n>.<n>.<alfanumérico>`. Sem nenhum identificador válido a rota responde
+200 sem gravar.
+
+**Motivo:** o funil às vezes guarda só o `fbclid`. Valor torto vai para a Meta
+e piora a correspondência em vez de melhorar.
+
+### RN017 — Purchase já enviado sem `fbc` é reenviado
+
+**Descrição:** se existe venda aprovada nas últimas 24 h cujo Purchase nunca
+levou `fbc`, a rota reenvia usando o **pedido** como `event_id`.
+
+**Motivo:** a Meta deduplica por `(event_name, event_id)`; com o pedido como id,
+corrigir a correspondência não conta a compra duas vezes. O critério é "nenhum
+envio com fbc", não `fb_success`, porque num ambiente sem pixel todo envio falha
+e a fila de retentativa é quem resolve.
+
+### RN018 — Rota pública com freio por IP
+
+**Descrição:** `/api/enrich-purchase` não exige sessão (o comprador não tem),
+aceita só e-mail + identificador e limita a 20 chamadas por minuto por IP
+(HTTP 429), em memória do processo.
+
+**Motivo:** sem freio é escrita livre em tabela pública. Em memória basta
+enquanto houver instância única; com mais de uma, vira tabela — igual ao freio
+de login.

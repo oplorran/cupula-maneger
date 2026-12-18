@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { compraNoCapi, funilDoEvento } from "@/lib/capi";
 import { sql, transaction } from "@/lib/db";
 import { lerPedidoPerfect } from "@/lib/perfectpay";
+import { enriquecimentoDoEmail } from "@/lib/enriquecimento";
 import { hostDaUrl, hostDoCodigo } from "@/lib/pixel-resolver";
 import { garantirSchema } from "@/lib/schema";
 import {
@@ -107,6 +108,11 @@ export async function POST(req: Request) {
     const hostDaVenda = hostDaUrl(pedido.url || "") || (pedido.codigo ? await hostDoCodigo(pedido.codigo).catch(() => "") : "");
     const funil = await funilDoEvento(pedido.funil, hostDaVenda);
 
+    // O metadata da PerfectPay quase nunca traz fbc/fbp; o navegador do
+    // comprador (upsell) trouxe. Sem isso o Purchase sai cego — e o dado
+    // precisa existir antes da gravação, para a venda já nascer com ele.
+    const enriquecido = pedido.email ? await enriquecimentoDoEmail(pedido.email).catch(() => null) : null;
+
     // Idempotência e gravação na MESMA transação, com o pedido travado.
     // Antes o "já aprovada?" era um SELECT solto antes do INSERT: dois POSTs
     // simultâneos da mesma venda passavam os dois e ambos chamavam a CAPI.
@@ -115,15 +121,14 @@ export async function POST(req: Request) {
       const anterior = await q<{ status: string }>(
         `SELECT status FROM vendas WHERE pedido = $1 FOR UPDATE`,
         [pedido.pedido],
-      );
-      // Reentrega de venda já aprovada: não grava de novo nem dispara Purchase.
+      ); { /* Reentrega de venda já aprovada: não grava de novo nem dispara Purchase. */ }
       if (pedido.status === "approved" && anterior[0]?.status === "approved") {
         return "duplicada";
       }
 
       await q(
-        `INSERT INTO vendas (pedido, codigo, email, nome, telefone, produto, valor, comissao, moeda, status, evento, funil, idioma, url, payload)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)
+        `INSERT INTO vendas (pedido, codigo, email, nome, telefone, produto, valor, comissao, moeda, status, evento, funil, idioma, url, fbc, fbp, payload)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb)
          ON CONFLICT (pedido) DO UPDATE SET
            -- A PerfectPay reentrega: um 'pending' atrasado chegando depois de um
            -- 'approved' rebaixava a venda e ela saía do faturamento. Status
@@ -144,6 +149,8 @@ export async function POST(req: Request) {
            telefone = COALESCE(EXCLUDED.telefone, vendas.telefone),
            evento = EXCLUDED.evento,
            produto = EXCLUDED.produto,
+           fbc = COALESCE(EXCLUDED.fbc, vendas.fbc),
+           fbp = COALESCE(EXCLUDED.fbp, vendas.fbp),
            payload = EXCLUDED.payload,
            atualizado_em = now()`,
         [
@@ -161,6 +168,8 @@ export async function POST(req: Request) {
           funil,
           pedido.idioma,
           pedido.url,
+          pedido.fbc || enriquecido?.fbc || null,
+          pedido.fbp || enriquecido?.fbp || null,
           JSON.stringify(payload),
         ],
       );
@@ -172,6 +181,8 @@ export async function POST(req: Request) {
     }
 
     if (!pedido.credito && pedido.status === "approved" && pedido.email) {
+      const fbc = pedido.fbc || enriquecido?.fbc || null;
+      const fbp = pedido.fbp || enriquecido?.fbp || null;
       // `await` no lugar de `void`: sem isso a falha da CAPI caia no limbo — a
       // venda ja estava gravada e ninguem ficava sabendo que o Purchase nao saiu.
       try {
@@ -183,14 +194,16 @@ export async function POST(req: Request) {
           moeda: pedido.moeda,
           produto: pedido.produto,
           pedido: pedido.pedido,
-          fbc: pedido.fbc,
-          fbp: pedido.fbp,
+          fbc,
+          fbp,
           funil,
           idioma: pedido.idioma,
           url: pedido.url,
           afiliado: Boolean(pedido.codigo),
           codigo: pedido.codigo,
-          clientIp: ip || undefined,
+          // IP de quem comprou: o do enriquecimento (navegador) vale mais que o
+          // do proxy, que o RN014 já prefere evitar quando há melhor.
+          clientIp: ip || enriquecido?.ip || undefined,
         });
       } catch (erro) {
         // A venda ja esta gravada: falha de CAPI nao pode derrubar o webhook
