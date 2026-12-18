@@ -187,3 +187,48 @@ aceita só e-mail + identificador e limita a 20 chamadas por minuto por IP
 **Motivo:** sem freio é escrita livre em tabela pública. Em memória basta
 enquanto houver instância única; com mais de uma, vira tabela — igual ao freio
 de login.
+
+## Integração do funil (`funil-molde`, CS-016)
+
+### RN019 — `FUNNEL_API_BASE` ausente avisa no boot e responde 503
+
+**Descrição:** o site sobe mesmo sem a variável (fail-open), mas o boot imprime
+bloco de aviso, `/api/health` traz `apiCentral: false` e `/api/*` responde 503
+nomeando a variável e o que fazer.
+
+**Motivo:** era 404, que parece rota quebrada. O funil subia "no ar", o
+visitante achava o erro primeiro e o deploy silencioso passava por saudável.
+
+### RN020 — `FUNNEL_FUNIL_ID` divergente do config avisa no boot
+
+**Descrição:** quando a env e o `funil` do `funnel.config.json` diferem, o boot
+avisa qual valor vale (a env) e `/api/health` traz `funilDaEnv`,
+`funilDoConfig` e `envDivergente`. A env continua vencendo.
+
+**Motivo:** não quebra nada — e é por isso que passa despercebido. O funil serve
+as próprias páginas, mas lê checkout, pixel, leads e track de OUTRO funil, então
+o rastro todo vai para o lugar errado sem um único erro.
+
+### RN021 — Protocolo idêntico em todos os funis, com hash
+
+**Descrição:** `server.js` e `robo.js` são iguais em todos os funis. A cópia
+grava `_protocolo.json` com hash do molde e
+`_ferramentas/checar-protocolo.mjs` compara, falhando quando diverge ou quando o
+marcador falta.
+
+**Motivo:** a CS-016 dependia de memória. O hash transforma a regra em teste —
+mudança nasce no molde e o divergente aparece por nome.
+
+### RN022 — O proxy não repassa cabeçalhos de transporte
+
+**Descrição:** `host`, `content-length`, `transfer-encoding` e `expect` são
+removidos das requisições antes de encaminhar a `/api/*`. O `fetch` recalcula
+todos.
+
+**Motivo:** o `content-length` do visitante descreve um corpo que já foi
+consumido no proxy; junto com `connection` o `fetch` morria em "other side
+closed" e **todo POST via proxy virava 502** — lead e CAPI inclusive. Detalhe
+que custou caro: `content-length: undefined` não é omitido pelo undici, ele manda
+o header inválido, então a chave precisa ser apagada. `transfer-encoding:
+chunked` e `expect: 100-continue` também são recusados. GET não sofria, o que
+escondia o problema.
