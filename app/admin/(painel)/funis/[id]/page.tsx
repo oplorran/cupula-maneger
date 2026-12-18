@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FunilProdutos } from "@/components/AdminForms";
+import { RoboTeste } from "@/components/RoboTeste";
 import { listarCheckoutLinks } from "@/lib/checkout-mapa";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -54,6 +55,11 @@ export default async function AdminFunilPage({ params }: { params: Promise<{ id:
           plataforma: l.plataforma,
           parametro: l.parametro,
         }))}
+      />
+
+      <RoboTeste
+        admin
+        funis={[{ id: funil.id, nome: funil.nome, base_url: funil.base_url, idiomas: (funil.idiomas || "en").split(",").map((i) => i.trim()).filter(Boolean) }]}
       />
     </>
   );

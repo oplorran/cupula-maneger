@@ -299,6 +299,26 @@ table.tabela tbody tr:hover { background: var(--superficie-linha); }
   overflow: auto;
 }
 
+/* linha do tempo do robô de teste: cada passo é um par selo + detalhe */
+.lista-timeline {
+  list-style: none;
+  margin: var(--e-2) 0 0;
+  padding: 0;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--borda);
+  border-radius: var(--r-sm);
+  background: var(--superficie-linha);
+}
+.lista-timeline li {
+  display: flex;
+  gap: var(--e-2);
+  align-items: baseline;
+  padding: var(--e-1) var(--e-2);
+  border-bottom: 1px solid var(--borda);
+}
+.lista-timeline li:last-child { border-bottom: 0; }
+
 /* ------- botoes ------- */
 .btn {
   display: inline-flex;

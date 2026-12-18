@@ -530,6 +530,25 @@ async function corpoDoSchema(q: typeof sql) {
         ALTER TABLE pixel_produtor VALIDATE CONSTRAINT pixel_produtor_funil_fk;
       END IF;
     END $fk$;
+
+    -- Sessões do Robô de teste. Existem só para o painel reconhecer o que o
+    -- iframe reporta: guardam o esperado (afiliado, funil, pixel, idioma) e
+    -- expiram em minutos. A coluna alvo é o que o robô digita (usuário ou
+    -- telefone).
+    CREATE TABLE IF NOT EXISTS robo_sessoes (
+      sessao text PRIMARY KEY,
+      afiliado_id integer REFERENCES afiliados(id) ON DELETE CASCADE,
+      funil text NOT NULL,
+      idioma text NOT NULL,
+      pixel_id text,
+      base_url text NOT NULL,
+      alvo text,
+      codigo text,
+      criado_em timestamptz NOT NULL DEFAULT now(),
+      expira_em timestamptz NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS robo_sessoes_expira ON robo_sessoes (expira_em);
+    ALTER TABLE robo_sessoes ADD COLUMN IF NOT EXISTS codigo text;
   `);
 
   // Semeadura na MESMA transação do DDL (e já com o schema pronto). Antes ela

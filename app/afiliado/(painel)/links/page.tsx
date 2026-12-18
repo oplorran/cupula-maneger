@@ -1,4 +1,5 @@
 import { AfiliadoLinks, TesteCheckout } from "@/components/AfiliadoDominios";
+import { RoboTeste } from "@/components/RoboTeste";
 import { sessaoAfiliado } from "@/lib/auth";
 import { checkoutsDoAfiliado } from "@/lib/afiliado-checkouts";
 import { garantirSchema } from "@/lib/schema";
@@ -26,6 +27,11 @@ export default async function AfiliadoLinksPage() {
 
       <TesteCheckout
         funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url }))}
+        codigo={s.codigoDivulgacao}
+      />
+
+      <RoboTeste
+        funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url, idiomas: f.idiomas }))}
         codigo={s.codigoDivulgacao}
       />
     </>
