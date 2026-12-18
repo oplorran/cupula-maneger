@@ -9,6 +9,7 @@
  */
 
 const { spawnSync } = require("child_process");
+const { createHash } = require("crypto");
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("fs");
 const http = require("http");
 const { join } = require("path");
@@ -25,6 +26,16 @@ function stampDeploy() {
 
 function buildValido() {
   return existsSync(join(ROOT, ".next", "BUILD_ID"));
+}
+
+/** Hash do arquivo de lock: identifica a árvore de dependências pedida. */
+function hashArquivo(caminho) {
+  if (!existsSync(caminho)) return "";
+  return createHash("sha256").update(readFileSync(caminho)).digest("hex").slice(0, 16);
+}
+
+function carimboDeps(caminho) {
+  return existsSync(caminho) ? readFileSync(caminho, "utf8").trim() : "";
 }
 
 function precisaRebuild(stamp) {
@@ -54,10 +65,24 @@ function liberarPorta() {
 }
 
 async function subirNext() {
-  if (!existsSync(join(ROOT, "node_modules", "next"))) {
+  // Instala quando falta `next` OU quando a árvore de dependências mudou.
+  // A checagem era só `!existsSync(node_modules/next)`: a partir do primeiro
+  // start ninguém instalava mais nada, então dependência nova no package.json
+  // (next-themes, lucide-react...) nunca chegava ao servidor e o build quebrava
+  // com "Module not found" em loop — 20 falhas seguidas, webhook em 502.
+  const marcadorDeps = join(ROOT, ".next", "CUPULA_DEPS");
+  const hashDeps = hashArquivo(join(ROOT, "package-lock.json"));
+  const depsMudaram = !existsSync(join(ROOT, "node_modules", "next")) || carimboDeps(marcadorDeps) !== hashDeps;
+  if (depsMudaram) {
     console.log("[cupula-manager] npm install");
     const inst = spawnSync("npm", ["install", "--include=dev"], { cwd: ROOT, stdio: "inherit", shell: true });
     if (inst.status !== 0) throw new Error("npm install falhou");
+    try {
+      mkdirSync(join(ROOT, ".next"), { recursive: true });
+      writeFileSync(marcadorDeps, hashDeps);
+    } catch {
+      /* ignore */
+    }
   }
   const stamp = stampDeploy();
   if (precisaRebuild(stamp)) {

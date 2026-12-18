@@ -1,3 +1,4 @@
+import { Breadcrumb, PageHeader  } from "@/components/ui";
 import { AfiliadosAdmin } from "@/components/AdminForms";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -20,12 +21,8 @@ export default async function AdminAfiliadosPage() {
   );
   return (
     <>
-      <div className="titulo-pagina">
-        <div>
-          <h1>Afiliados</h1>
-          <div className="sub">Cadastro sem código — o código pertence ao checkout de cada produto</div>
-        </div>
-      </div>
+      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Afiliados" }]} className="mb-3" />
+      <PageHeader titulo="Afiliados" descricao="Cadastro sem código — o código pertence ao checkout de cada produto" />
       <div className="fluxo">
         <b>Como funciona:</b>
         <span className="passo">1. Cadastre o funil e os produtos</span>

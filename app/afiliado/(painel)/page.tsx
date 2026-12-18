@@ -1,4 +1,5 @@
 import { Desempenho } from "@/components/Desempenho";
+import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { sessaoAfiliado } from "@/lib/auth";
 import { checkoutsDoAfiliado } from "@/lib/afiliado-checkouts";
 import { desempenhoDoAfiliado } from "@/lib/afiliado-desempenho";
@@ -28,51 +29,53 @@ export default async function AfiliadoHome() {
 
   return (
     <>
-      <div className="titulo-pagina">
-        <div>
-          <h1>Início</h1>
-          <div className="sub">Seu resultado e o que precisa de atenção</div>
-        </div>
-      </div>
+      <PageHeader titulo="Início" descricao="Seu resultado e o que precisa de atenção" />
 
       <Desempenho dados={desempenho} />
 
-      <div className="cartao">
-        <h2>Próximo passo</h2>
+      <Card className="mb-4">
+        <h2 className="mb-2 text-base font-semibold">Próximo passo</h2>
         {funis.length === 0 ? (
-          <p className="dica" style={{ marginBottom: 0 }}>
+          <p className="m-0 text-sm text-muted-foreground">
             Nenhum funil liberado para você ainda. O produtor precisa liberar o funil e cadastrar o código de
             cada produto; até lá não há link para divulgar.
           </p>
         ) : prontos === 0 ? (
           <>
-            <p className="dica">
+            <p className="text-sm text-muted-foreground">
               Você tem {checkouts.length} produto{checkouts.length > 1 ? "s" : ""} liberado
               {checkouts.length > 1 ? "s" : ""}, mas nenhum com código. Sem código o checkout recusa a venda —
               peça os códigos ao produtor.
             </p>
-            <Link className="btn ok" href="/afiliado/links">Ver links e códigos</Link>
+            <ButtonLink variante="primary" href="/afiliado/links">
+              Ver links e códigos
+            </ButtonLink>
           </>
         ) : (
           <>
-            <p className="dica">
+            <p className="text-sm text-muted-foreground">
               {semCodigo > 0
                 ? `${prontos} link${prontos > 1 ? "s" : ""} pronto${prontos > 1 ? "s" : ""} para divulgar. ${semCodigo} produto${semCodigo > 1 ? "s" : ""} ainda sem código.`
                 : `${prontos} link${prontos > 1 ? "s" : ""} pronto${prontos > 1 ? "s" : ""} para divulgar.`}
             </p>
-            <Link className="btn ok" href="/afiliado/links">Copiar meu link</Link>
+            <ButtonLink variante="primary" href="/afiliado/links">
+              Copiar meu link
+            </ButtonLink>
           </>
         )}
-      </div>
+      </Card>
 
-      <div className="cartao">
-        <h2>Antes de investir em tráfego</h2>
-        <p className="dica" style={{ marginBottom: 0 }}>
-          Use um domínio próprio em <Link href="/afiliado/dominios">Domínios</Link> e rode o teste de checkout
-          no fim daquela tela: ele confirma, no seu domínio, que a venda entra creditada para você. Link testado
-          no domínio do produtor pode se comportar diferente.
+      <Card>
+        <h2 className="mb-2 text-base font-semibold">Antes de investir em tráfego</h2>
+        <p className="m-0 text-sm text-muted-foreground">
+          Use um domínio próprio em{" "}
+          <Link href="/afiliado/dominios" className="font-semibold underline">
+            Domínios
+          </Link>{" "}
+          e rode o teste de checkout no fim daquela tela: ele confirma, no seu domínio, que a venda entra
+          creditada para você. Link testado no domínio do produtor pode se comportar diferente.
         </p>
-      </div>
+      </Card>
     </>
   );
 }

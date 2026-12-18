@@ -1,3 +1,4 @@
+import { Alert, Card, MetricCard, StatusBadge } from "@/components/ui";
 import type { Desempenho as Dados } from "@/lib/afiliado-desempenho";
 
 /**
@@ -25,56 +26,43 @@ export function Desempenho({ dados }: { dados: Dados }) {
   const taxa = total > 0 ? Math.round((dados.vendas / total) * 100) : 0;
 
   return (
-    <section className="cartao" aria-labelledby="desempenho-titulo">
-      <div className="cabecalho-secao">
+    <Card className="mb-4">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="desempenho-titulo">Seu resultado</h2>
-          <p className="dica">Últimos 30 dias</p>
+          <h2 className="text-base font-semibold">Seu resultado</h2>
+          <p className="m-0 text-sm text-muted-foreground">Últimos 30 dias</p>
         </div>
         {dados.temCodigo && dados.ultimos7 > 0 ? (
-          <span className="selo ok">{dados.ultimos7} nos últimos 7 dias</span>
+          <StatusBadge estado="ok">{dados.ultimos7} nos últimos 7 dias</StatusBadge>
         ) : null}
       </div>
 
       {!dados.temCodigo ? (
-        <div className="alerta aviso">
+        <Alert tom="aviso">
           Nenhum código cadastrado ainda. O produtor precisa liberar um funil e cadastrar o código de cada
           produto antes de os links valerem — até lá o checkout recusa a venda.
-        </div>
+        </Alert>
       ) : (
         <>
-          {/* Números como lista de definição: leitor de tela anuncia o rótulo
-              junto do valor, e no mobile cada item quebra linha sem virar tabela. */}
-          <dl className="indicadores">
-            <div>
-              <dt>Vendas aprovadas</dt>
-              <dd>{dados.vendas}</dd>
-            </div>
-            <div>
-              <dt>Comissão</dt>
-              <dd>{dinheiro(dados.comissao, dados.moeda)}</dd>
-              <span className="dica">Total vendido: {dinheiro(dados.receita, dados.moeda)}</span>
-            </div>
-            <div>
-              <dt>Pendentes</dt>
-              <dd>{dados.pendentes}</dd>
-              <span className="dica">Boleto ou pix aguardando</span>
-            </div>
-            <div>
-              <dt>Aprovação</dt>
-              <dd>{taxa}%</dd>
-              <span className="dica">{total > 0 ? `${dados.vendas} de ${total} cobranças` : "sem cobranças"}</span>
-            </div>
-          </dl>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <MetricCard rotulo="Vendas aprovadas" valor={dados.vendas} />
+            <MetricCard rotulo="Comissão" valor={dinheiro(dados.comissao, dados.moeda)} detalhe={`Total vendido: ${dinheiro(dados.receita, dados.moeda)}`} />
+            <MetricCard rotulo="Pendentes" valor={dados.pendentes} detalhe="Boleto ou pix aguardando" />
+            <MetricCard
+              rotulo="Aprovação"
+              valor={`${taxa}%`}
+              detalhe={total > 0 ? `${dados.vendas} de ${total} cobranças` : "sem cobranças"}
+            />
+          </div>
 
           {total === 0 ? (
-            <p className="dica" style={{ marginTop: 12 }}>
+            <p className="mt-3 mb-0 text-sm text-muted-foreground">
               Nenhuma venda atribuída a você nos últimos 30 dias. Divulgue o link de um produto abaixo e
               confira o teste de checkout antes de investir em tráfego.
             </p>
           ) : null}
         </>
       )}
-    </section>
+    </Card>
   );
 }

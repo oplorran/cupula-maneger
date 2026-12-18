@@ -1,0 +1,78 @@
+/* ============================================================================
+   BASE — reset e padrões tipográficos do documento.
+   ========================================================================= */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    /* raiz fixa em 16px: os tamanhos semânticos são `rem` e precisam de base
+       estável. Sem isso `font-size: var(--text-sm)` no body recalculava 14px
+       sobre 14px e o corpo caía para 12,25px. */
+    font-size: 100%;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    line-height: var(--leading-normal);
+    text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: var(--text-sm);
+  }
+
+  a {
+    color: inherit;
+  }
+
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  /* Foco visível uniforme em tudo que recebe teclado. Anel sólido, não branco
+     translúcido: a versão antiga (rgba 35%) dava 1,37:1 e sumia.
+     Sem `border-radius` aqui: o foco em selo/passo (raio pílula) e em cartão
+     (raio 10px) era deformado para 6px ao receber teclado. */
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+
+  /* respeita quem pediu menos movimento no sistema */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* esconde do olho, mantém para leitor de tela */
+@layer components {
+  .apenas-leitor {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}

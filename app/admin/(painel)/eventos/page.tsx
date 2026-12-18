@@ -1,3 +1,4 @@
+import { Breadcrumb, Mono, PageHeader, StatusBadge, Table, TableWrap, TBody, Td, TdVazio, Th, THead, Tr  } from "@/components/ui";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -21,44 +22,64 @@ export default async function AdminEventosPage() {
 
   return (
     <>
-      <div className="titulo-pagina">
-        <div>
-          <h1>Eventos CAPI</h1>
-          <div className="sub">Eventos enviados à Meta (Conversions API) — CS-003</div>
-        </div>
-      </div>
-      <div className="cartao">
-        <div className="tabela-wrap">
-          <table className="tabela">
-            <thead>
-              <tr>
-                <th>Evento</th><th>Resultado</th><th>Funil</th><th>Idioma</th><th>Pixel</th>
-                <th>Valor</th><th>Email</th><th>Erro</th><th>Quando</th>
-              </tr>
-            </thead>
-            <tbody>
-              {eventos.length === 0 ? (
-                <tr><td colSpan={9} className="vazio">Nenhum evento registrado ainda.</td></tr>
-              ) : eventos.map((e, i) => (
-                <tr key={i}>
-                  <td>
+      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Eventos CAPI" }]} className="mb-3" />
+      <PageHeader titulo="Eventos CAPI" descricao="Eventos enviados à Meta (Conversions API) — CS-003" />
+
+      <TableWrap className="largo">
+        <Table>
+          <THead>
+            <Tr>
+              <Th>Evento</Th>
+              <Th>Resultado</Th>
+              <Th>Funil</Th>
+              <Th>Idioma</Th>
+              <Th>Pixel</Th>
+              <Th>Valor</Th>
+              <Th>Email</Th>
+              <Th>Erro</Th>
+              <Th>Quando</Th>
+            </Tr>
+          </THead>
+          <TBody>
+            {eventos.length === 0 ? (
+              <TdVazio colunas={9}>
+                Nenhum evento registrado ainda. Os envios aparecem aqui depois do primeiro disparo para a Meta.
+              </TdVazio>
+            ) : (
+              eventos.map((e, i) => (
+                <Tr key={i}>
+                  <Td>
                     {e.event_name}
-                    {e.event_id ? <div className="mono" style={{ color: "var(--mudo)" }}>{e.event_id}</div> : null}
-                  </td>
-                  <td>{e.fb_success ? <span className="selo ok">ok · {e.fb_events_received ?? 1}</span> : <span className="selo erro">falha</span>}</td>
-                  <td>{e.funnel || "-"}</td>
-                  <td>{e.funnel_language || "-"}</td>
-                  <td className="mono">{e.pixel_id || "-"}</td>
-                  <td>{e.valor ? `R$ ${Number(e.valor).toFixed(2)}` : "-"}</td>
-                  <td>{e.email || "-"}</td>
-                  <td className="mono" style={{ maxWidth: 260 }}>{e.erro ? e.erro.slice(0, 120) : "-"}</td>
-                  <td>{new Date(e.criado_em).toLocaleString("pt-BR")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                    {e.event_id ? (
+                      <div className="text-muted-foreground">
+                        <Mono>{e.event_id}</Mono>
+                      </div>
+                    ) : null}
+                  </Td>
+                  <Td>
+                    {e.fb_success ? (
+                      <StatusBadge estado="ok">ok · {e.fb_events_received ?? 1}</StatusBadge>
+                    ) : (
+                      <StatusBadge estado="erro">falha</StatusBadge>
+                    )}
+                  </Td>
+                  <Td>{e.funnel || "-"}</Td>
+                  <Td>{e.funnel_language || "-"}</Td>
+                  <Td>
+                    <Mono>{e.pixel_id || "-"}</Mono>
+                  </Td>
+                  <Td className="tabular-nums">{e.valor ? `R$ ${Number(e.valor).toFixed(2)}` : "-"}</Td>
+                  <Td>{e.email || "-"}</Td>
+                  <Td className="max-w-[260px]">
+                    <Mono>{e.erro ? e.erro.slice(0, 120) : "-"}</Mono>
+                  </Td>
+                  <Td className="whitespace-nowrap">{new Date(e.criado_em).toLocaleString("pt-BR")}</Td>
+                </Tr>
+              ))
+            )}
+          </TBody>
+        </Table>
+      </TableWrap>
     </>
   );
 }

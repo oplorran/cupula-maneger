@@ -74,22 +74,22 @@ export function AfiliadoAtribuicao({
 
   if (!funis.length) {
     return (
-      <div className="cartao">
+      <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
         <h2>Funis atribuídos</h2>
-        <p className="dica" style={{ marginBottom: 0 }}>Nenhum funil cadastrado ainda. Cadastre em <b>Funis</b> antes de atribuir.</p>
+        <p className="text-sm text-muted-foreground m-0 mb-3" style={{ marginBottom: 0 }}>Nenhum funil cadastrado ainda. Cadastre em <b>Funis</b> antes de atribuir.</p>
       </div>
     );
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>Funis atribuídos</h2>
-      <p className="dica">
+      <p className="text-sm text-muted-foreground m-0 mb-3">
         Abra o funil, informe o código de cada produto e salve. Liberar um funil <b>sem</b> o código do upsell faz a venda
         desse passo entrar como tráfego do produtor.
       </p>
-      {erro && <div className="alerta erro" role="alert">{erro}</div>}
-      {msg && <div className="alerta ok" role="status">{msg}</div>}
+      {erro && <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive dark:bg-destructive/20" role="alert">{erro}</div>}
+      {msg && <div className="mb-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success dark:bg-success/20" role="status">{msg}</div>}
 
       {/* `<ul>/<li>` de verdade: antes eram divs com classe de lista, sem papel
           de lista para o leitor de tela. */}
@@ -99,19 +99,19 @@ export function AfiliadoAtribuicao({
           return (
             <li key={f.id}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                <button className="btn pequeno" onClick={() => setAberto(expandido ? "" : f.id)}>
+                <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => setAberto(expandido ? "" : f.id)}>
                   {expandido ? "Fechar" : "Abrir"}
                 </button>
-                <b>{f.nome}</b> <span className="mono">{f.id}</span>
-                {f.ativo ? <span className="selo marca">funil ativo</span> : <span className="selo erro">funil desligado</span>}
-                {f.liberado ? <span className="selo ok">atribuído</span> : <span className="selo neutro">não atribuído</span>}
+                <b>{f.nome}</b> <span className="font-mono text-xs">{f.id}</span>
+                {f.ativo ? <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground marca">funil ativo</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">funil desligado</span>}
+                {f.liberado ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">atribuído</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground neutro">não atribuído</span>}
                 {f.liberado && f.faltando > 0 ? (
-                  <span className="selo aviso">{f.faltando} produto(s) sem código</span>
+                  <span className="inline-flex h-5 items-center rounded-4xl bg-warning/10 px-2 text-xs font-medium whitespace-nowrap text-warning dark:bg-warning/20">{f.faltando} produto(s) sem código</span>
                 ) : null}
                 <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
                   {f.liberado ? (
                     <button
-                      className="btn pequeno perigo"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
                       disabled={enviando === f.id}
                       aria-busy={enviando === f.id}
                       onClick={() => {
@@ -127,7 +127,7 @@ export function AfiliadoAtribuicao({
                       Revogar
                     </button>
                   ) : (
-                    <button className="btn pequeno ok" onClick={() => enviar(f, true)} disabled={enviando === f.id} aria-busy={enviando === f.id}>
+                    <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline pequeno ok" onClick={() => enviar(f, true)} disabled={enviando === f.id} aria-busy={enviando === f.id}>
                       Atribuir
                     </button>
                   )}
@@ -135,14 +135,14 @@ export function AfiliadoAtribuicao({
               </div>
 
               {expandido ? (
-                <div className="esp-topo">
+                <div className="mt-3">
                   {f.produtos.length === 0 ? (
-                    <p className="dica" style={{ margin: 0 }}>
+                    <p className="text-sm text-muted-foreground m-0 mb-3" style={{ margin: 0 }}>
                       Este funil não tem checkout cadastrado. Cadastre os produtos na tela <b>Funis → {f.nome}</b>.
                     </p>
                   ) : (
-                    <div className="tabela-wrap">
-                      <table className="tabela">
+                    <div className="w-full overflow-x-auto">
+                      <table className="w-full caption-bottom text-sm">
                         <thead>
                           <tr><th>Idioma</th><th>Produto</th><th>Plataforma</th><th>Código</th><th>Link pronto</th></tr>
                         </thead>
@@ -152,9 +152,9 @@ export function AfiliadoAtribuicao({
                             return (
                               <tr key={chave(f.id, p)}>
                                 <td>{p.idioma}</td>
-                                <td className="mono">{p.slot}</td>
+                                <td className="font-mono text-xs">{p.slot}</td>
                                 <td>
-                                  <span className="selo">{PLATAFORMA[p.plataforma] || p.plataforma || "-"}</span>
+                                  <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground">{PLATAFORMA[p.plataforma] || p.plataforma || "-"}</span>
                                 </td>
                                 <td>
                                   <input
@@ -169,14 +169,14 @@ export function AfiliadoAtribuicao({
                                     onChange={(e) => setRascunho({ ...rascunho, [chave(f.id, p)]: e.target.value })}
                                   />
                                   {!valor(f.id, p).trim() ? (
-                                    <span className="erro-campo" style={{ fontWeight: 500 }}>vazio</span>
+                                    <span className="block mt-1 text-xs font-semibold text-destructive" style={{ fontWeight: 500 }}>vazio</span>
                                   ) : null}
                                 </td>
                                 <td>
                                   {link ? (
-                                    <a className="btn pequeno" href={link} target="_blank" rel="noreferrer">Abrir</a>
+                                    <a className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" href={link} target="_blank" rel="noreferrer">Abrir</a>
                                   ) : (
-                                    <span className="vazio texto-xs">sem site/base</span>
+                                    <span className="text-muted-foreground texto-xs">sem site/base</span>
                                   )}
                                 </td>
                               </tr>
@@ -185,7 +185,7 @@ export function AfiliadoAtribuicao({
                         </tbody>
                       </table>
                       <div style={{ marginTop: 10 }}>
-                        <button className="btn ok" onClick={() => enviar(f, true)} disabled={enviando === f.id} aria-busy={enviando === f.id}>
+                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" onClick={() => enviar(f, true)} disabled={enviando === f.id} aria-busy={enviando === f.id}>
                           {enviando === f.id ? "Salvando…" : "Salvar funil"}
                         </button>
                       </div>

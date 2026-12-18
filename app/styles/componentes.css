@@ -1,0 +1,544 @@
+/* ============================================================================
+   COMPONENTES LEGADOS — ponte até o lote 5 zerar o grep.
+   Em `@layer components` de propósito: fora de camada, qualquer classe daqui
+   vencia TODO utilitário do Tailwind, independentemente de especificidade —
+   `className="cartao p-2"` mantinha o padding do cartão e `bg-*` nunca
+   sobrepunha o fundo.
+   ========================================================================= */
+@layer components {
+  /* ------- seções e estrutura de conteúdo ------- */
+  .cartao {
+    background: var(--cartao);
+    border: 1px solid var(--borda);
+    border-radius: var(--radius);
+    padding: var(--e-4) var(--e-5);
+    margin-bottom: var(--e-4);
+  }
+
+  .cartao h2 {
+    font-size: var(--t-base);
+    margin-bottom: var(--e-3);
+  }
+
+  .cabecalho-secao {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--e-3);
+    flex-wrap: wrap;
+    margin-bottom: var(--e-3);
+  }
+
+  .cabecalho-secao h2 {
+    margin-bottom: 2px;
+  }
+
+  .fluxo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2);
+    align-items: center;
+    font-size: var(--t-sm);
+    color: var(--mudo);
+    margin-bottom: var(--e-4);
+  }
+
+  .fluxo b {
+    color: var(--texto);
+    font-weight: 600;
+  }
+
+  .fluxo .passo {
+    background: var(--cartao);
+    border: 1px solid var(--borda);
+    border-radius: var(--r-pill);
+    padding: var(--e-1) var(--e-3);
+  }
+
+  .grade {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+    margin-bottom: var(--e-4);
+  }
+
+  .indicador {
+    background: var(--cartao);
+    border: 1px solid var(--borda);
+    border-radius: var(--radius);
+    padding: var(--e-4);
+  }
+
+  .indicador .rotulo {
+    font-size: var(--t-xs);
+    color: var(--mudo);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+
+  .indicador .valor {
+    font-size: var(--t-xl);
+    font-weight: 700;
+    margin-top: var(--e-1);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .indicador .detalhe {
+    font-size: var(--t-xs);
+    color: var(--mudo);
+    margin-top: 2px;
+  }
+
+  /* métricas do afiliado */
+  .indicadores {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--e-3);
+    margin: 0;
+  }
+
+  .indicadores > .indicador {
+    background: var(--superficie-linha);
+    border: 1px solid var(--borda);
+    border-radius: var(--r-sm);
+    padding: var(--e-3);
+    min-width: 0;
+  }
+
+  .indicadores dt {
+    font-size: var(--t-xs);
+    color: var(--mudo);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+
+  .indicadores dd {
+    margin: var(--e-1) 0 0;
+    font-size: var(--t-xl);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ------- tabelas ------- */
+  .tabela-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  table.tabela {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--t-sm);
+  }
+
+  table.tabela th {
+    text-align: left;
+    font-size: var(--t-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--table-head-fg);
+    padding: var(--e-2);
+    border-bottom: 1px solid var(--table-cell-border);
+    white-space: nowrap;
+  }
+
+  table.tabela td {
+    padding: var(--e-2);
+    border-bottom: 1px solid var(--table-cell-border);
+    vertical-align: middle;
+  }
+
+  table.tabela tr:last-child td {
+    border-bottom: 0;
+  }
+
+  table.tabela tbody tr:hover {
+    background: var(--table-row-hover);
+  }
+
+  /* ------- utilitários de layout ------- */
+  .linha {
+    display: flex;
+    align-items: center;
+  }
+
+  .acoes {
+    display: flex;
+    gap: var(--e-2);
+    margin-top: var(--e-3);
+  }
+
+  .esp-topo {
+    margin-top: var(--e-3);
+  }
+
+  .esp-topo-largo {
+    margin-top: var(--e-4);
+  }
+
+  /* sub-painel aberto dentro de uma seção (pixel/token), não é cartão de página */
+  .painel-inline {
+    margin-top: var(--e-4);
+    padding: var(--e-4);
+    border: 1px solid var(--borda);
+    border-radius: var(--radius);
+  }
+
+  .pilha > * + * {
+    margin-top: var(--e-3);
+  }
+
+  .pilha-curta > * + * {
+    margin-top: var(--e-2);
+  }
+
+  .lista-limpa {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  /* a lista é feita de `<li>`: o separador vai no item, não num div solto */
+  .lista-limpa > li {
+    padding: var(--e-2) 0;
+    border-bottom: 1px solid var(--superficie-hover);
+  }
+
+  .lista-limpa > li:last-child {
+    border-bottom: 0;
+  }
+
+  /* linha do tempo do robô de teste: cada passo é um par selo + detalhe */
+  .lista-timeline {
+    list-style: none;
+    margin: var(--e-2) 0 0;
+    padding: 0;
+    max-height: 240px;
+    overflow: auto;
+    border: 1px solid var(--borda);
+    border-radius: var(--r-sm);
+    background: var(--superficie-linha);
+  }
+
+  .lista-timeline li {
+    display: flex;
+    gap: var(--e-2);
+    align-items: baseline;
+    padding: var(--e-1) var(--e-2);
+    border-bottom: 1px solid var(--borda);
+  }
+
+  .lista-timeline li:last-child {
+    border-bottom: 0;
+  }
+
+  /* ------- botões ------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 var(--btn-pad-x);
+    border-radius: var(--r-sm);
+    border: 1px solid var(--borda-campo);
+    background: var(--cartao);
+    color: var(--texto);
+    font-size: var(--t-sm);
+    font-weight: var(--btn-font-weight);
+    font-family: inherit;
+    cursor: pointer;
+    text-decoration: none;
+    min-height: var(--btn-height-md);
+  }
+
+  .btn:hover {
+    background: var(--muted);
+  }
+
+  .btn:active {
+    background: var(--secondary);
+  }
+
+  .btn.ok {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: var(--primary-foreground);
+  }
+
+  .btn.ok:hover {
+    background: var(--teal-escuro);
+    border-color: var(--teal-escuro);
+  }
+
+  .btn.ok:active {
+    background: var(--primary-hover);
+  }
+
+  .btn.perigo {
+    color: var(--erro);
+    border-color: var(--erro-borda);
+  }
+
+  .btn.perigo:hover {
+    background: var(--erro-fundo);
+  }
+
+  .btn.aviso {
+    color: var(--aviso);
+    border-color: var(--aviso);
+  }
+
+  .btn.aviso:hover {
+    background: var(--aviso-fundo);
+  }
+
+  .btn.pequeno {
+    padding: 0 var(--btn-pad-x);
+    font-size: var(--t-xs);
+    min-height: var(--btn-height-sm);
+  }
+
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    cursor: not-allowed;
+    /* sem `opacity` global: no botão teal o branco caía para ~1,7:1 */
+    opacity: 1;
+    background: var(--disabled-bg);
+    border-color: var(--borda);
+    color: var(--disabled-fg);
+  }
+
+  /* o par teal desativado também troca de fundo: `--teal-desativado` já é
+     `--disabled-bg`, então a cor precisa ser a de texto desativado, não branco */
+  .btn.ok:disabled {
+    background: var(--disabled-bg);
+    border-color: var(--borda);
+    color: var(--disabled-fg);
+  }
+
+  /* carregando: rótulo trocado; `aria-busy` vem do componente */
+  .btn[aria-busy="true"] {
+    cursor: progress;
+  }
+
+  .btn[aria-busy="true"]::before {
+    content: "";
+    /* tamanho fixo próprio: --t-sm aqui é tamanho de texto, não serve de medida */
+    width: 13px;
+    height: 13px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: girar 0.7s linear infinite;
+  }
+
+  @keyframes girar {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* ------- campos ------- */
+  label.campo {
+    display: block;
+    margin-bottom: var(--e-3);
+    font-size: var(--t-sm);
+    color: var(--mudo);
+    font-weight: 600;
+  }
+
+  label.campo input,
+  label.campo select,
+  label.campo textarea,
+  .input {
+    display: block;
+    width: 100%;
+    margin-top: 5px;
+    padding: var(--e-2);
+    border: 1px solid var(--borda-campo);
+    border-radius: var(--r-sm);
+    font-size: var(--t-sm);
+    font-family: inherit;
+    color: var(--texto);
+    background: var(--field-bg);
+    min-height: 38px;
+  }
+
+  label.campo input:focus-visible,
+  label.campo select:focus-visible,
+  label.campo textarea:focus-visible,
+  .input:focus-visible {
+    outline: 2px solid var(--foco);
+    outline-offset: 1px;
+    border-color: var(--foco);
+    box-shadow: var(--anel-foco);
+  }
+
+  .input:disabled,
+  label.campo input:disabled {
+    background: var(--muted);
+    color: var(--disabled-fg);
+    cursor: not-allowed;
+  }
+
+  /* readOnly usa o mesmo tratamento visual de campo travado, sem o "not-allowed" */
+  .input[readonly],
+  label.campo input[readonly] {
+    background: var(--muted);
+    color: var(--mudo);
+  }
+
+  /* erro por campo: borda + mensagem com id próprio ligada por aria-describedby */
+  .input[aria-invalid="true"],
+  label.campo input[aria-invalid="true"] {
+    border-color: var(--erro);
+  }
+
+  .erro-campo {
+    display: block;
+    margin-top: var(--e-1);
+    font-size: var(--t-xs);
+    font-weight: 600;
+    color: var(--erro);
+  }
+
+  .form-linha {
+    display: flex;
+    gap: var(--e-3);
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+
+  .form-linha > label.campo {
+    flex: 1;
+    min-width: 170px;
+    margin-bottom: 0;
+  }
+
+  @media (max-width: 560px) {
+    .form-linha {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+
+  /* ------- avisos e selos ------- */
+  .alerta {
+    padding: var(--e-3) var(--e-4);
+    border-radius: var(--r-sm);
+    font-size: var(--t-sm);
+    margin-bottom: 14px;
+    background: var(--muted);
+    border: 1px solid var(--borda);
+  }
+
+  .alerta.erro {
+    background: var(--erro-fundo);
+    color: var(--erro);
+    border-color: var(--erro-borda);
+  }
+
+  .alerta.ok {
+    background: var(--ok-fundo);
+    color: var(--ok);
+    border-color: var(--ok-borda);
+  }
+
+  .alerta.aviso {
+    background: var(--aviso-fundo);
+    color: var(--aviso);
+    border-color: var(--aviso-borda);
+  }
+
+  .selo {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--badge-pad-x);
+    min-height: var(--badge-height);
+    border-radius: var(--r-pill);
+    font-size: var(--t-xs);
+    font-weight: 600;
+    background: var(--badge-neutro-bg);
+    color: var(--badge-neutro-fg);
+  }
+
+  /* `.neutro` existe com nome para o par ativo/inativo não depender do default,
+     que era usado como "neutro" sem dizer — e virava `aviso`/`erro` sem critério */
+  .selo.neutro {
+    background: var(--badge-neutro-bg);
+    color: var(--badge-neutro-fg);
+  }
+
+  /* marca suave: estado neutro de destaque e realce de linha */
+  .selo.marca {
+    background: var(--badge-marca-bg);
+    color: var(--badge-marca-fg);
+  }
+
+  .selo.ok {
+    background: var(--badge-ok-bg);
+    color: var(--badge-ok-fg);
+  }
+
+  .selo.erro {
+    background: var(--badge-erro-bg);
+    color: var(--badge-erro-fg);
+  }
+
+  .selo.aviso {
+    background: var(--badge-aviso-bg);
+    color: var(--badge-aviso-fg);
+  }
+
+  .selo.info {
+    background: var(--badge-info-bg);
+    color: var(--badge-info-fg);
+  }
+
+  /* ------- esqueleto de carregamento ------- */
+  .esqueleto {
+    background: linear-gradient(90deg, var(--muted), var(--surface-sunken), var(--muted));
+    background-size: 200% 100%;
+    border-radius: var(--r-sm);
+    animation: brilhar 1.4s ease-in-out infinite;
+  }
+
+  @keyframes brilhar {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .esqueleto,
+    .btn[aria-busy="true"]::before {
+      animation: none;
+    }
+  }
+
+  /* ------- ajustes de tela estreita ------- */
+  @media (max-width: 900px) {
+    .cartao {
+      padding: var(--e-4);
+    }
+
+    /* tabela larga continua rolando; o dedo pega melhor com coluna mínima */
+    table.tabela th,
+    table.tabela td {
+      padding: var(--e-2);
+    }
+  }
+
+  @media (max-width: 560px) {
+    .indicadores {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .indicadores dd {
+      font-size: var(--t-lg);
+    }
+  }
+}

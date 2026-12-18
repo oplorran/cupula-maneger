@@ -11,14 +11,14 @@ export default function CarregandoAfiliado() {
 
       <div className="titulo-pagina">
         <div>
-          <div className="esqueleto" style={{ width: 200, height: 26 }} />
-          <div className="esqueleto" style={{ width: 300, height: 13, marginTop: 10 }} />
+          <div className="animate-pulse rounded-md bg-muted" style={{ width: 200, height: 26 }} />
+          <div className="animate-pulse rounded-md bg-muted" style={{ width: 300, height: 13, marginTop: 10 }} />
         </div>
       </div>
 
-      <div className="cartao">
-        <div className="esqueleto" style={{ width: 140, height: 18 }} />
-        <div className="esqueleto" style={{ height: 64, marginTop: 12 }} />
+      <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10">
+        <div className="animate-pulse rounded-md bg-muted" style={{ width: 140, height: 18 }} />
+        <div className="animate-pulse rounded-md bg-muted" style={{ height: 64, marginTop: 12 }} />
       </div>
     </div>
   );

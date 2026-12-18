@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FunilProdutos } from "@/components/AdminForms";
 import { RoboTeste } from "@/components/RoboTeste";
+import { Breadcrumb, ButtonLink, Mono, PageHeader, StatusBadge } from "@/components/ui";
 import { listarCheckoutLinks } from "@/lib/checkout-mapa";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -32,18 +32,29 @@ export default async function AdminFunilPage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <div className="titulo-pagina">
-        <div>
-          <h1>{funil.nome}</h1>
-          <div className="sub">
-            <span className="mono">{funil.id}</span> · idiomas {funil.idiomas || "en"} ·{" "}
-            {funil.ativo ? <span className="selo ok">ativo</span> : <span className="selo erro">desligado</span>}
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <Link className="btn" href="/admin/funis">Voltar</Link>
-        </div>
-      </div>
+      <Breadcrumb
+        itens={[
+          { rotulo: "Início", href: "/admin" },
+          { rotulo: "Funis", href: "/admin/funis" },
+          { rotulo: funil.nome },
+        ]}
+        className="mb-3"
+      />
+      <PageHeader
+        titulo={funil.nome}
+        meta={
+          <>
+            <Mono>{funil.id}</Mono>
+            <span>· idiomas {funil.idiomas || "en"} ·</span>
+            <StatusBadge estado={funil.ativo ? "ok" : "erro"}>{funil.ativo ? "ativo" : "desligado"}</StatusBadge>
+          </>
+        }
+        acao={
+          <ButtonLink href="/admin/funis" variante="secondary">
+            Voltar
+          </ButtonLink>
+        }
+      />
 
       <FunilProdutos
         funilId={funil.id}

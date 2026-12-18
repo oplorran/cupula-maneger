@@ -1,3 +1,4 @@
+import { Breadcrumb, EmptyState, MetricCard, PageHeader, SectionCard, StatusBadge, Table, TableWrap, TBody, Td, Th, THead, Tr, Alert, Mono } from "@/components/ui";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -35,91 +36,105 @@ export default async function AdminHome() {
 
   return (
     <>
-      <div className="titulo-pagina">
-        <div>
-          <h1>Visão geral</h1>
-          <div className="sub">Resumo de vendas, CAPI e cadastros</div>
-        </div>
-      </div>
+      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Visão geral" }]} className="mb-3" />
+      <PageHeader titulo="Visão geral" descricao="Resumo de vendas, CAPI e cadastros" />
 
-      <div className="grade">
-        <div className="indicador">
-          <div className="rotulo">Vendas aprovadas</div>
-          <div className="valor">{vendas?.aprovadas ?? 0}</div>
-          <div className="detalhe">de {vendas?.total ?? 0} recebidas</div>
-        </div>
-        <div className="indicador">
-          <div className="rotulo">Receita</div>
-          <div className="valor">R$ {receitaNum.toFixed(2)}</div>
-          <div className="detalhe">somatório aprovado</div>
-        </div>
-        <div className="indicador">
-          <div className="rotulo">Eventos CAPI (24h)</div>
-          <div className="valor">{capi?.ultimas ?? 0}</div>
-          <div className="detalhe">{capi?.falhas ?? 0} falhas no total</div>
-        </div>
-        <div className="indicador">
-          <div className="rotulo">Afiliados / Domínios</div>
-          <div className="valor">{dados?.afiliados ?? 0} / {dados?.dominios ?? 0}</div>
-          <div className="detalhe">{dados?.funis ?? 0} funis · {dados?.checkouts ?? 0} checkouts</div>
-        </div>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard rotulo="Vendas aprovadas" valor={vendas?.aprovadas ?? 0} detalhe={`de ${vendas?.total ?? 0} recebidas`} />
+        <MetricCard rotulo="Receita" valor={`R$ ${receitaNum.toFixed(2)}`} detalhe="somatório aprovado" tom="destaque" />
+        <MetricCard
+          rotulo="Eventos CAPI (24h)"
+          valor={capi?.ultimas ?? 0}
+          detalhe={`${capi?.falhas ?? 0} falhas no total`}
+          tom={capi?.falhas ? "alerta" : "padrao"}
+        />
+        <MetricCard
+          rotulo="Afiliados / Domínios"
+          valor={`${dados?.afiliados ?? 0} / ${dados?.dominios ?? 0}`}
+          detalhe={`${dados?.funis ?? 0} funis · ${dados?.checkouts ?? 0} checkouts`}
+        />
       </div>
 
       {dados?.retentativas ? (
-        <div className="alerta aviso">
-          {dados.retentativas} evento(s) na fila de retentativa da CAPI. Reprocesse em <code>/api/cron/capi-retentativas</code>.
-        </div>
+        <Alert tom="aviso" papel="status" className="mb-4">
+          {dados.retentativas} evento(s) na fila de retentativa da CAPI. Reprocesse em{" "}
+          <code className="font-mono text-xs">/api/cron/capi-retentativas</code>.
+        </Alert>
       ) : null}
 
-      <div className="cartao">
-        <h2>Últimas vendas</h2>
-        <div className="tabela-wrap">
-          <table className="tabela">
-            <thead>
-              <tr><th>Pedido</th><th>Email</th><th>Produto</th><th>Valor</th><th>Status</th><th>Quando</th></tr>
-            </thead>
-            <tbody>
-              {ultimas.length === 0 ? (
-                <tr><td colSpan={6} className="vazio">Nenhuma venda recebida ainda.</td></tr>
-              ) : ultimas.map((v) => (
-                <tr key={v.pedido}>
-                  <td className="mono">{v.pedido}</td>
-                  <td>{v.email || "-"}</td>
-                  <td>{v.produto || "-"}</td>
-                  <td>R$ {Number(v.valor || 0).toFixed(2)}</td>
-                  <td><span className={v.status === "approved" ? "selo ok" : "selo"}>{v.status}</span></td>
-                  <td>{new Date(v.criado_em).toLocaleString("pt-BR")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <SectionCard titulo="Últimas vendas">
+        {ultimas.length === 0 ? (
+          <EmptyState titulo="Nenhuma venda recebida" descricao="As compras aprovadas pelo webhook da Perfect Pay aparecem aqui." />
+        ) : (
+          <TableWrap>
+            <Table>
+              <THead>
+                <Tr>
+                  <Th>Pedido</Th>
+                  <Th>Email</Th>
+                  <Th>Produto</Th>
+                  <Th>Valor</Th>
+                  <Th>Status</Th>
+                  <Th>Quando</Th>
+                </Tr>
+              </THead>
+              <TBody>
+                {ultimas.map((v) => (
+                  <Tr key={v.pedido}>
+                    <Td>
+                      <Mono>{v.pedido}</Mono>
+                    </Td>
+                    <Td>{v.email || "-"}</Td>
+                    <Td>{v.produto || "-"}</Td>
+                    <Td className="tabular-nums">R$ {Number(v.valor || 0).toFixed(2)}</Td>
+                    <Td>
+                      <StatusBadge estado={v.status === "approved" ? "ok" : "neutro"}>{v.status}</StatusBadge>
+                    </Td>
+                    <Td className="whitespace-nowrap">{new Date(v.criado_em).toLocaleString("pt-BR")}</Td>
+                  </Tr>
+                ))}
+              </TBody>
+            </Table>
+          </TableWrap>
+        )}
+      </SectionCard>
 
-      <div className="cartao">
-        <h2>Últimos eventos CAPI</h2>
-        <div className="tabela-wrap">
-          <table className="tabela">
-            <thead>
-              <tr><th>Evento</th><th>Funil</th><th>Pixel</th><th>Resultado</th><th>Valor</th><th>Quando</th></tr>
-            </thead>
-            <tbody>
-              {eventos.length === 0 ? (
-                <tr><td colSpan={6} className="vazio">Nenhum evento enviado ainda.</td></tr>
-              ) : eventos.map((e, i) => (
-                <tr key={i}>
-                  <td>{e.event_name}</td>
-                  <td>{e.funnel || "-"}</td>
-                  <td className="mono">{e.pixel_id || "-"}</td>
-                  <td>{e.fb_success ? <span className="selo ok">ok</span> : <span className="selo erro">falha</span>}</td>
-                  <td>{e.valor ? `R$ ${Number(e.valor).toFixed(2)}` : "-"}</td>
-                  <td>{new Date(e.criado_em).toLocaleString("pt-BR")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <SectionCard titulo="Últimos eventos CAPI">
+        {eventos.length === 0 ? (
+          <EmptyState titulo="Nenhum evento enviado" descricao="Os disparos para a Meta aparecem aqui assim que houver tráfego no funil." />
+        ) : (
+          <TableWrap>
+            <Table>
+              <THead>
+                <Tr>
+                  <Th>Evento</Th>
+                  <Th>Funil</Th>
+                  <Th>Pixel</Th>
+                  <Th>Resultado</Th>
+                  <Th>Valor</Th>
+                  <Th>Quando</Th>
+                </Tr>
+              </THead>
+              <TBody>
+                {eventos.map((e, i) => (
+                  <Tr key={i}>
+                    <Td>{e.event_name}</Td>
+                    <Td>{e.funnel || "-"}</Td>
+                    <Td>
+                      <Mono>{e.pixel_id || "-"}</Mono>
+                    </Td>
+                    <Td>
+                      <StatusBadge estado={e.fb_success ? "ok" : "erro"}>{e.fb_success ? "ok" : "falha"}</StatusBadge>
+                    </Td>
+                    <Td className="tabular-nums">{e.valor ? `R$ ${Number(e.valor).toFixed(2)}` : "-"}</Td>
+                    <Td className="whitespace-nowrap">{new Date(e.criado_em).toLocaleString("pt-BR")}</Td>
+                  </Tr>
+                ))}
+              </TBody>
+            </Table>
+          </TableWrap>
+        )}
+      </SectionCard>
     </>
   );
 }

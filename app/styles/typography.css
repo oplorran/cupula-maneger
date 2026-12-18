@@ -1,0 +1,78 @@
+/* ============================================================================
+   TIPOGRAFIA — utilitários de texto e identificadores técnicos.
+   ========================================================================= */
+@layer components {
+  .titulo-pagina {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-4);
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  .titulo-pagina h1 {
+    font-size: var(--t-lg);
+  }
+
+  .titulo-pagina .sub {
+    color: var(--mudo);
+    font-size: var(--t-sm);
+    margin-top: 2px;
+  }
+
+  .dica {
+    color: var(--mudo);
+    font-size: var(--t-sm);
+    margin: 0 0 var(--e-3);
+    line-height: 1.5;
+  }
+
+  .texto-mudo {
+    color: var(--mudo);
+  }
+
+  .texto-sm {
+    font-size: var(--t-sm);
+  }
+
+  .texto-xs {
+    font-size: var(--t-xs);
+  }
+
+  /* estado vazio de tabela/seção: existia só como `color: var(--mudo)` inline
+     em 17 pontos */
+  .vazio {
+    color: var(--mudo);
+  }
+
+  /* `.mono` é só identificador técnico (id, URL, host, event_id) — não use em
+     rótulo de negócio, que ganha cara de código e tamanho menor. */
+  .mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--t-xs);
+  }
+
+  .quebra {
+    word-break: break-all;
+  }
+
+  /* código do afiliado é identificador, mas é o protagonista da tela */
+  .codigo-destaque {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--t-md);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  @media (max-width: 560px) {
+    /* o link precisa quebrar, senão empurra a tabela inteira */
+    .quebra {
+      word-break: break-word;
+    }
+
+    .titulo-pagina h1 {
+      font-size: var(--t-lg);
+    }
+  }
+}

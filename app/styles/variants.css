@@ -1,0 +1,10 @@
+/* ============================================================================
+   VARIANTE DE TEMA
+   Único arquivo que declara a variante `dark:`. Fica separado porque `@import`
+   é posicional: se ela morasse no meio de um arquivo com regras, mudar de lugar
+   derrubaria a variante sem erro de build.
+
+   `:where` cobre também o próprio `.dark`: com a classe no `<html>`, o seletor
+   `&:is(.dark *)` não alcançava o nó raiz.
+   ========================================================================= */
+@custom-variant dark (&:where(.dark, .dark *));

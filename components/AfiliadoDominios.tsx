@@ -51,10 +51,10 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>Cadastrar domínio</h2>
-      {erro && <div className="alerta erro" role="alert">{erro}</div>}
-      {msg && <div className="alerta ok" role="status">{msg}</div>}
+      {erro && <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive dark:bg-destructive/20" role="alert">{erro}</div>}
+      {msg && <div className="mb-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success dark:bg-success/20" role="status">{msg}</div>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -66,11 +66,11 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
           e.currentTarget.reset();
         }}
       >
-        <div className="form-linha">
-          <label className="campo" style={{ flex: 2 }}>Domínio
+        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs" style={{ flex: 2 }}>Domínio
             <input name="host" required placeholder="meusite.com" />
           </label>
-          <label className="campo">Funil
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Funil
             <select name="funil" required>
               <option value="">Selecione...</option>
               {funis.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
@@ -79,44 +79,44 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
         </div>
         {/* Pixel e token no cadastro: dominio sem par nao envia evento e o
             problema so aparece quando a venda nao e creditada. */}
-        <div className="form-linha">
-          <label className="campo">Pixel da Meta
+        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Pixel da Meta
             <input name="pixelId" required inputMode="numeric" pattern="\d{10,20}" placeholder="123456789012345" />
           </label>
-          <label className="campo" style={{ flex: 2 }}>Token da Meta (CAPI)
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs" style={{ flex: 2 }}>Token da Meta (CAPI)
             <input name="pixelToken" required placeholder="EAAG..." />
           </label>
         </div>
-        <div className="esp-topo">
-          <button className="btn ok" type="submit">Cadastrar domínio</button>
+        <div className="mt-3">
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit">Cadastrar domínio</button>
         </div>
       </form>
 
-      <div className="tabela-wrap esp-topo-largo">
-        <table className="tabela">
+      <div className="mt-4 w-full overflow-x-auto">
+        <table className="w-full caption-bottom text-sm">
           <thead>
             <tr><th>Domínio</th><th>Funil</th><th>Status</th><th>Nameservers</th><th>Pixel / Token</th><th>Ações</th></tr>
           </thead>
           <tbody>
             {dominios.length === 0 ? (
-              <tr><td colSpan={6} className="vazio">Você ainda não cadastrou domínios.</td></tr>
+              <tr><td colSpan={6} className="text-muted-foreground">Você ainda não cadastrou domínios.</td></tr>
             ) : dominios.map((d) => (
               <tr key={d.host}>
-                <td className="mono">{d.host}</td>
-                <td>{d.funil || <span className="vazio">funil apagado</span>}</td>
+                <td className="font-mono text-xs">{d.host}</td>
+                <td>{d.funil || <span className="text-muted-foreground">funil apagado</span>}</td>
                 <td><span className={d.status === "ativo" ? "selo ok" : "selo aviso"}>{d.status}</span></td>
-                <td className="mono" style={{ maxWidth: 220 }}>{d.nameservers.join(", ") || "-"}</td>
-                <td className="mono">
-                  {d.pixelId || "-"} {d.pixelTokenSalvo ? <span className="selo ok">token</span> : <span className="selo aviso">sem token</span>}
+                <td className="font-mono text-xs" style={{ maxWidth: 220 }}>{d.nameservers.join(", ") || "-"}</td>
+                <td className="font-mono text-xs">
+                  {d.pixelId || "-"} {d.pixelTokenSalvo ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">token</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-warning/10 px-2 text-xs font-medium whitespace-nowrap text-warning dark:bg-warning/20">sem token</span>}
                   {!d.pixelTokenSalvo && (
-                    <div className="dica">Sem token, os eventos deste domínio caem no pixel do produtor.</div>
+                    <div className="text-sm text-muted-foreground m-0 mb-3">Sem token, os eventos deste domínio caem no pixel do produtor.</div>
                   )}
                 </td>
                 <td style={{ whiteSpace: "nowrap" }}>
-                  <button className="btn pequeno" onClick={() => chamar({ host: d.host, verificar: true }, "Status conferido.")}>Verificar</button>{" "}
-                  <button className="btn pequeno" onClick={() => setAlvoPixels(d)}>Pixel/Token</button>{" "}
+                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => chamar({ host: d.host, verificar: true }, "Status conferido.")}>Verificar</button>{" "}
+                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => setAlvoPixels(d)}>Pixel/Token</button>{" "}
                   <button
-                    className="btn pequeno perigo"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
                     onClick={() => {
                       if (confirm(`Remover ${d.host}?`)) chamar({ host: d.host, remover: true });
                     }}
@@ -131,7 +131,7 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
       </div>
 
       {alvoPixels && (
-        <div className="painel-inline">
+        <div className="mt-4 rounded-lg p-4 shadow-xs ring-1 ring-foreground/10">
           <h2>Pixel e Token de {alvoPixels.host}</h2>
           <form
             onSubmit={(e) => {
@@ -140,17 +140,17 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
               chamar({ host: alvoPixels.host, pixels: true, pixelId: f.get("pixelId"), pixelToken: f.get("pixelToken") }, "Pixel e token salvos.");
             }}
           >
-            <div className="form-linha">
-              <label className="campo">Pixel ID
+            <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Pixel ID
                 <input name="pixelId" defaultValue={alvoPixels.pixelId} placeholder="123456789012345" />
               </label>
-              <label className="campo">Token CAPI {alvoPixels.pixelTokenSalvo ? "(salvo — deixe em branco para manter)" : ""}
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Token CAPI {alvoPixels.pixelTokenSalvo ? "(salvo — deixe em branco para manter)" : ""}
                 <input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
               </label>
             </div>
-            <div className="acoes">
-              <button className="btn ok" type="submit">Salvar</button>
-              <button className="btn" type="button" onClick={() => setAlvoPixels(null)}>Cancelar</button>
+            <div className="flex gap-2 mt-3">
+              <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit">Salvar</button>
+              <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="button" onClick={() => setAlvoPixels(null)}>Cancelar</button>
             </div>
           </form>
         </div>
@@ -192,9 +192,9 @@ export function AfiliadoLinks({
 
   if (funisLiberados === 0) {
     return (
-      <div className="cartao">
+      <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
         <h2>Meus produtos</h2>
-        <p className="dica" style={{ marginBottom: 0 }}>
+        <p className="text-sm text-muted-foreground m-0 mb-3" style={{ marginBottom: 0 }}>
           Nenhum funil liberado para você ainda. O administrador atribui o funil e os códigos, e os links aparecem aqui.
         </p>
       </div>
@@ -203,13 +203,13 @@ export function AfiliadoLinks({
 
   return (
     <>
-      <div className="cartao">
+      <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
         <h2>Minha identificação</h2>
         <div className="linha" style={{ gap: 10 }}>
           <span className="codigo-destaque">{codigo}</span>
-          <button className="btn pequeno" onClick={() => copiar(codigo)}>{copiado === codigo ? "Copiado!" : "Copiar"}</button>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => copiar(codigo)}>{copiado === codigo ? "Copiado!" : "Copiar"}</button>
         </div>
-        <p className="vazio texto-sm" style={{ marginBottom: 0 }}>
+        <p className="text-sm text-muted-foreground" style={{ marginBottom: 0 }}>
           O código de comissão é <b>de cada produto</b>: ele já vem dentro do link abaixo. O que você divulga é o link do
           produto — não troque o código dele pelo de outro passo.
         </p>
@@ -218,10 +218,10 @@ export function AfiliadoLinks({
       {funis.map((f) => {
         const nome = checkouts.find((c) => c.funil === f)?.funilNome || f;
         return (
-          <div className="cartao" key={f}>
+          <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4" key={f}>
             <h2>{nome}</h2>
-            <div className="tabela-wrap">
-              <table className="tabela">
+            <div className="w-full overflow-x-auto">
+              <table className="w-full caption-bottom text-sm">
                 <thead>
                   <tr><th>Idioma</th><th>Produto</th><th>Código</th><th>Link (divulgar)</th><th></th></tr>
                 </thead>
@@ -229,16 +229,16 @@ export function AfiliadoLinks({
                   {checkouts.filter((c) => c.funil === f).map((c) => (
                     <tr key={`${c.funil}|${c.idioma}|${c.produto}`}>
                       <td>{c.idioma}</td>
-                      <td className="mono">{c.produto}</td>
+                      <td className="font-mono text-xs">{c.produto}</td>
                       <td>
                         {c.codigo ? (
-                          <span className="mono">{c.codigo}</span>
+                          <span className="font-mono text-xs">{c.codigo}</span>
                         ) : (
-                          <span className="selo aviso">sem código</span>
+                          <span className="inline-flex h-5 items-center rounded-4xl bg-warning/10 px-2 text-xs font-medium whitespace-nowrap text-warning dark:bg-warning/20">sem código</span>
                         )}
                       </td>
-                      <td className="mono quebra" style={{ maxWidth: 360 }}>
-                        {c.link || <span className="vazio">funil sem site</span>}
+                      <td className="font-mono text-xs break-all" style={{ maxWidth: 360 }}>
+                        {c.link || <span className="text-muted-foreground">funil sem site</span>}
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>
                         {/* Sem código o gateway devolve 409: o link existe mas não
@@ -247,7 +247,7 @@ export function AfiliadoLinks({
                         {c.link ? (
                           <>
                             <button
-                              className="btn pequeno"
+                              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer"
                               onClick={() => copiar(c.link)}
                               disabled={!c.codigo}
                               title={c.codigo ? "Copiar link" : "Sem código neste produto: o checkout recusa a venda"}
@@ -255,7 +255,7 @@ export function AfiliadoLinks({
                               {copiado === c.link ? "Copiado!" : "Copiar link"}
                             </button>{" "}
                             <a
-                              className="btn pequeno"
+                              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer"
                               href={c.link}
                               target="_blank"
                               rel="noreferrer"
@@ -280,7 +280,7 @@ export function AfiliadoLinks({
       })}
 
       {funis.length === 0 && (
-        <div className="cartao vazio">O administrador ainda não cadastrou produtos neste funil.</div>
+        <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4 text-muted-foreground">O administrador ainda não cadastrou produtos neste funil.</div>
       )}
     </>
   );
@@ -326,34 +326,34 @@ export function TesteCheckout({ funis, codigo }: { funis: Funil[]; codigo: strin
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>Robô de teste rápido (CS-004)</h2>
-      <p className="vazio texto-sm" style={{ marginTop: 0 }}>
+      <p className="text-sm text-muted-foreground" style={{ marginTop: 0 }}>
         Confere o protocolo de integração com o seu código: o checkout do funil (funil/idioma/produto) e o pixel do
         seu domínio.
       </p>
-      <div className="form-linha">
-        <label className="campo">Domínio (opcional)
+      <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Domínio (opcional)
           <input value={host} onChange={(e) => setHost(e.target.value)} placeholder="meusite.com" />
         </label>
-        <label className="campo">Funil
+        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Funil
           <select value={funil} onChange={(e) => setFunil(e.target.value)}>
             {funis.map((f) => <option key={f.id} value={f.id}>{f.id}</option>)}
           </select>
         </label>
-        <label className="campo">Idioma
+        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Idioma
           <input value={idioma} onChange={(e) => setIdioma(e.target.value)} />
         </label>
-        <label className="campo">Produto
+        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Produto
           <input value={slot} onChange={(e) => setSlot(e.target.value)} />
         </label>
       </div>
-      <div className="esp-topo">
-        <button className="btn ok" onClick={testar} disabled={carregando || !funil}>
+      <div className="mt-3">
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" onClick={testar} disabled={carregando || !funil}>
           {carregando ? "Testando..." : "Rodar teste"}
         </button>
       </div>
-      {res && <pre className="mono resultado-bruto esp-topo">{res}</pre>}
+      {res && <pre className="font-mono text-xs resultado-bruto mt-3">{res}</pre>}
     </div>
   );
 }

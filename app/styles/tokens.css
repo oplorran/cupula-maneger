@@ -94,6 +94,18 @@
   --tc-sb-200:  oklch(0.89515 0.01903 213.42);      /* #cfe0e4 */
   --tc-sb-150:  oklch(0.92500 0.01643 221.09);      /* #dbe9ee */
   --tc-sb-aqua: oklch(0.82385 0.08706 187.32);    /* #7fd8cf */
+
+  /* espaçamento — grade de 4px. Precisa existir em L1: os aliases pt-BR
+     fazem `calc()` sobre ela e `--spacing` do Tailwind é default implícito. */
+  --tc-space: 0.25rem;
+
+  /* sombra — tinta da própria marca, não preto puro */
+  --tc-tinta: 249;
+  --tc-shadow-color-1: oklch(0.23877 0.02406 248.87 / 0.06); /* #16202a 6% */
+  --tc-shadow-color-2: oklch(0.23877 0.02406 248.87 / 0.08); /* #16202a 8% */
+  --tc-shadow-color-3: oklch(0.23877 0.02406 248.87 / 0.14); /* #16202a 14% */
+  --tc-overlay-45: oklch(0.23877 0.02406 248.87 / 0.45);     /* #16202a 45% */
+  --tc-overlay-72: oklch(0.16686 0.01497 230.02 / 0.72);     /* #081014 72% */
 }
 
 /* ============================================================================
@@ -151,7 +163,7 @@
   --info-surface: oklch(0.95971 0.01442 244.72);          /* #eaf3fb */
   --info-border:  oklch(0.62453 0.10488 243.72);          /* #4a8ec2 */
 
-  --overlay: oklch(0.239 0.024 249 / 0.45);        /* rgba(11,26,32,.45) — não carrega texto */
+  --overlay: var(--tc-overlay-45);                 /* #16202a 45% — não carrega texto */
 
   /* --- sidebar (escura nos dois temas) --- */
   --sidebar:            oklch(0.21543 0.02468 241.71);    /* #0f1b24 */
@@ -168,8 +180,10 @@
   --chart-4: oklch(0.47004 0.09344 165.48);    /* #0f6b4e */
   --chart-5: oklch(0.53279 0.16245 24.52);     /* #b83a3a */
 
-  /* --- raio base (única declaração) --- */
-  --radius: 10px;
+  /* --- raio base (única declaração) ---
+     Base Vega: 0.625rem. Os degraus (sm/md/lg/xl) derivam dele em
+     `theme.mapping.css`, como no registry original. --- */
+  --radius: 0.625rem;
 }
 
 /* ============================================================================
@@ -216,7 +230,7 @@
   --warning-surface: oklch(0.27986 0.04676 86.18);      /* #33270a */
   --warning-border:  oklch(0.59481 0.10899 87.67);      /* #9a7a22 */
 
-  --destructive:         oklch(0.71063 0.16615 22.22);  /* #f87171 */
+  --destructive:         oklch(0.76000 0.16000 22.00);  /* #f97575 — clareado do #f87171: o selo de erro sobre fundo a 20% dava 4,49 */
   --destructive-surface: oklch(0.25020 0.04162 18.04);  /* #33191a */
   --destructive-border:  oklch(0.54996 0.10934 21.25);  /* #a85555 */
 
@@ -224,7 +238,7 @@
   --info-surface: oklch(0.25162 0.04487 244.62);        /* #0d2436 */
   --info-border:  oklch(0.62049 0.10721 237.77);        /* #3d8fbf */
 
-  --overlay: oklch(0.168 0.012 248 / 0.72);      /* rgba(3,10,14,.72) */
+  --overlay: var(--tc-overlay-72);                 /* #081014 72% */
 
   --sidebar:            oklch(0.20985 0.02425 236.58);  /* #0d1a22 */
   --sidebar-foreground: oklch(0.92500 0.01643 221.09);  /* #dbe9ee */
@@ -285,6 +299,9 @@
   --shell-item-fg-active: var(--sidebar-foreground);   /* /--sidebar-accent: 10,69:1 AA */
   --shell-item-bg-hover: var(--sidebar-accent);
   --shell-item-bg-active: var(--primary);              /* --sidebar-foreground /: 9,06:1 AA */
+  --shell-item-fg: var(--sidebar-foreground);          /* /--sidebar: 12,84:1 AA */
+  --shell-item-fg-active: var(--primary-foreground);   /* /--primary: 5,00:1 AA */
+  --shell-item-bg-hover: var(--sidebar-accent);
 }
 
 /* ============================================================================
@@ -324,15 +341,21 @@
   --table-cell-border: var(--border);                  /* /--card: 1,46:1 (divisor) */
 
   --shell-item-bg-active: var(--primary);              /* #06201e /: 6,84:1 AA */
+  --shell-item-fg: var(--sidebar-foreground);          /* /--sidebar: 14,23:1 AA */
+  --shell-item-fg-active: var(--primary-foreground);   /* /--primary: 6,84:1 AA */
+  --shell-item-bg-hover: var(--sidebar-accent);
 }
 
 /* ============================================================================
    §E — ELEVAÇÃO, FOCO, MOVIMENTO, CAMADAS
    ========================================================================= */
 :root {
-  --shadow-1: 0 1px 2px oklch(0.239 0.024 249 / 0.06);
-  --shadow-2: 0 8px 24px oklch(0.239 0.024 249 / 0.08);
-  --shadow-3: 0 18px 48px oklch(0.239 0.024 249 / 0.14);
+  /* `--shadow-xs` é o degrau único usado pelos primitivos, como no Base Vega:
+     elevação quase imperceptível, quem separa a superfície é o `ring`. */
+  --shadow-xs: 0 1px 2px var(--tc-shadow-color-1);
+  --shadow-1: 0 1px 2px var(--tc-shadow-color-1);
+  --shadow-2: 0 8px 24px var(--tc-shadow-color-2);
+  --shadow-3: 0 18px 48px var(--tc-shadow-color-3);
   --ring-width: 2px; --ring-offset-width: 2px;
   --ring-shadow: 0 0 0 var(--ring-offset-width) var(--ring-offset),
                  0 0 0 calc(var(--ring-offset-width) + var(--ring-width)) var(--ring);
@@ -344,71 +367,4 @@
   --shadow-1: 0 1px 2px oklch(0 0 0 / 0.50);
   --shadow-2: 0 8px 28px oklch(0 0 0 / 0.55);
   --shadow-3: 0 20px 56px oklch(0 0 0 / 0.65);
-}
-
-/* ============================================================================
-   §F — PONTE TAILWIND V4
-   `inline` é obrigatório: sem ele o valor é inlinado e o tema escuro morre.
-   ========================================================================= */
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-card-elevated: var(--card-elevated);
-  --color-surface-sunken: var(--surface-sunken);
-  --color-popover: var(--card-elevated);
-  --color-popover-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary-hover: var(--primary-hover);
-  --color-primary-soft: var(--primary-soft);
-  --color-primary-soft-foreground: var(--primary-soft-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-disabled: var(--disabled-bg);
-  --color-success: var(--success);
-  --color-success-surface: var(--success-surface);
-  --color-success-border: var(--success-border);
-  --color-warning: var(--warning);
-  --color-warning-surface: var(--warning-surface);
-  --color-warning-border: var(--warning-border);
-  --color-destructive: var(--destructive);
-  --color-destructive-surface: var(--destructive-surface);
-  --color-destructive-border: var(--destructive-border);
-  --color-info: var(--info);
-  --color-info-surface: var(--info-surface);
-  --color-info-border: var(--info-border);
-  --color-overlay: var(--overlay);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-muted: var(--sidebar-muted);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-pill: 999px;
-
-  --text-2xs: 0.6875rem; --text-xs: 0.75rem; --text-sm: 0.875rem;
-  --text-base: 1rem; --text-lg: 1.3125rem; --text-xl: 1.5rem; --text-2xl: 1.875rem;
-  --leading-tight: 1.25; --leading-normal: 1.5; --leading-relaxed: 1.55;
-  --tracking-label: 0.04em;
 }

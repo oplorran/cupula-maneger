@@ -9,7 +9,7 @@ type Funil = { id: string; nome: string; projeto: string; site_cupula: string | 
 function Erro({ msg }: { msg: string }) {
   if (!msg) return null;
   return (
-    <div className="alerta erro" role="alert">
+    <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive dark:bg-destructive/20" role="alert">
       {msg}
     </div>
   );
@@ -18,7 +18,7 @@ function Erro({ msg }: { msg: string }) {
 function Msg({ msg }: { msg: string }) {
   if (!msg) return null;
   return (
-    <div className="alerta ok" role="status">
+    <div className="mb-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success dark:bg-success/20" role="status">
       {msg}
     </div>
   );
@@ -65,9 +65,9 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>{editando ? `Editar funil: ${editando.nome}` : "Novo funil"}</h2>
-      <p className="dica">
+      <p className="text-sm text-muted-foreground m-0 mb-3">
         O funil é o site. Cadastre o site na Cúpula e aponte o slug aqui; depois abra <b>Produtos</b> para cadastrar o
         checkout de cada passo. Sem produto, o funil não vende e o afiliado não tem link.
       </p>
@@ -90,75 +90,96 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
           });
         }}
       >
-        <div className="form-linha">
-          <label className="campo">Id (slug)
-            <input name="id" defaultValue={editando?.id || ""} required placeholder="whatsapp" />
-          </label>
-          <label className="campo">Nome
-            <input name="nome" defaultValue={editando?.nome || ""} required placeholder="WhatsApp Funnel" />
-          </label>
-          <label className="campo">Projeto
-            <input name="projeto" defaultValue={editando?.projeto || ""} placeholder="whatsapp-funnel" />
-          </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <fieldset className="m-0 rounded-lg border border-border p-4">
+            <legend className="px-1 text-xs font-medium tracking-[0.4px] text-muted-foreground uppercase">
+              Identidade
+            </legend>
+            <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[150px] [&>label]:mb-0">
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Id (slug)
+                <input name="id" defaultValue={editando?.id || ""} required placeholder="whatsapp" />
+              </label>
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Nome
+                <input name="nome" defaultValue={editando?.nome || ""} required placeholder="WhatsApp Funnel" />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="m-0 rounded-lg border border-border p-4">
+            <legend className="px-1 text-xs font-medium tracking-[0.4px] text-muted-foreground uppercase">
+              Integração
+            </legend>
+            <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[150px] [&>label]:mb-0">
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Projeto
+                <input name="projeto" defaultValue={editando?.projeto || ""} placeholder="whatsapp-funnel" />
+              </label>
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Site na Cúpula
+                <input name="site_cupula" defaultValue={editando?.site_cupula || ""} placeholder="whatsapp" />
+              </label>
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">URL base
+                <input name="base_url" defaultValue={editando?.base_url || ""} placeholder="https://whatsapp.cupulaserver.online" />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="m-0 rounded-lg border border-border p-4 sm:col-span-2">
+            <legend className="px-1 text-xs font-medium tracking-[0.4px] text-muted-foreground uppercase">
+              Publicação
+            </legend>
+            <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[150px] [&>label]:mb-0">
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Idiomas publicados
+                <input name="idiomas" defaultValue={editando?.idiomas || "en"} placeholder="en,es,pt" />
+              </label>
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Ordem
+                <input name="ordem" type="number" defaultValue={editando?.ordem ?? 0} />
+              </label>
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Ativo
+                <select name="ativo" defaultValue={editando ? (editando.ativo ? "1" : "0") : "1"}>
+                  <option value="1">Sim</option>
+                  <option value="0">Não</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
         </div>
-        <div className="form-linha" style={{ marginTop: 12 }}>
-          <label className="campo">Site na Cúpula
-            <input name="site_cupula" defaultValue={editando?.site_cupula || ""} placeholder="whatsapp" />
-          </label>
-          <label className="campo">URL base
-            <input name="base_url" defaultValue={editando?.base_url || ""} placeholder="https://whatsapp.cupulaserver.online" />
-          </label>
-          <label className="campo">Idiomas publicados
-            <input name="idiomas" defaultValue={editando?.idiomas || "en"} placeholder="en,es,pt" />
-          </label>
-          <label className="campo">Ordem
-            <input name="ordem" type="number" defaultValue={editando?.ordem ?? 0} />
-          </label>
-          <label className="campo">Ativo
-            <select name="ativo" defaultValue={editando ? (editando.ativo ? "1" : "0") : "1"}>
-              <option value="1">Sim</option>
-              <option value="0">Não</option>
-            </select>
-          </label>
-        </div>
-        <div className="acoes" style={{ marginTop: 14 }}>
-          <button className="btn ok" type="submit" disabled={enviando} aria-busy={enviando}>
+        <div className="flex gap-2 mt-3" style={{ marginTop: 14 }}>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit" disabled={enviando} aria-busy={enviando}>
             {enviando ? "Salvando…" : editando ? "Salvar" : "Cadastrar"}
           </button>
           {editando && (
-            <button className="btn" type="button" onClick={() => setEditando(null)} disabled={enviando}>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="button" onClick={() => setEditando(null)} disabled={enviando}>
               Cancelar
             </button>
           )}
         </div>
       </form>
 
-      <div className="tabela-wrap esp-topo-largo">
-        <table className="tabela">
+      <div className="mt-4 w-full overflow-x-auto">
+        <table className="w-full caption-bottom text-sm">
           <thead>
             <tr><th>Id</th><th>Nome</th><th>Projeto</th><th>Site Cúpula</th><th>URL base</th><th>Idiomas</th><th>Produtos</th><th>Ativo</th><th></th></tr>
           </thead>
           <tbody>
             {funis.length === 0 ? (
-              <tr><td colSpan={9} className="vazio">Nenhum funil cadastrado.</td></tr>
+              <tr><td colSpan={9} className="text-muted-foreground">Nenhum funil cadastrado.</td></tr>
             ) : funis.map((f) => (
               <tr key={f.id}>
-                <td className="mono">{f.id}</td>
+                <td className="font-mono text-xs">{f.id}</td>
                 <td>{f.nome}</td>
                 <td>{f.projeto || "-"}</td>
                 <td>{f.site_cupula || "-"}</td>
-                <td className="mono quebra">{f.base_url || "-"}</td>
+                <td className="font-mono text-xs break-all">{f.base_url || "-"}</td>
                 <td>{f.idiomas || "en"}</td>
-                <td>{f.produtos ? <span className="selo">{f.produtos}</span> : <span className="selo aviso">0 · não vende</span>}</td>
-                <td>{f.ativo ? <span className="selo ok">sim</span> : <span className="selo erro">não</span>}</td>
+                <td>{f.produtos ? <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground">{f.produtos}</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-warning/10 px-2 text-xs font-medium whitespace-nowrap text-warning dark:bg-warning/20">0 · não vende</span>}</td>
+                <td>{f.ativo ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">sim</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">não</span>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
-                  <Link className="btn pequeno" href={`/admin/funis/${f.id}`}>Produtos</Link>{" "}
+                  <Link className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" href={`/admin/funis/${f.id}`}>Produtos</Link>{" "}
                   {/* A página /funil/[id] existe desde a CS-007 e não tinha
                       entrada em lugar nenhum: só o funil sabia o endereço. */}
-                  <a className="btn pequeno" href={`/funil/${f.id}`} target="_blank" rel="noreferrer">Página</a>{" "}
-                  <button className="btn pequeno" onClick={() => setEditando(f)}>Editar</button>{" "}
+                  <a className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" href={`/funil/${f.id}`} target="_blank" rel="noreferrer">Página</a>{" "}
+                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => setEditando(f)}>Editar</button>{" "}
                   <button
-                    className="btn pequeno perigo"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
                     disabled={enviando}
                     onClick={() => {
                       // O funil leva junto checkouts, liberações e códigos: o
@@ -233,10 +254,10 @@ export function AfiliadoDados({
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>Dados do afiliado</h2>
-      {erro && <div className="alerta erro" role="alert">{erro}</div>}
-      {msg && <div className="alerta ok" role="status">{msg}</div>}
+      {erro && <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive dark:bg-destructive/20" role="alert">{erro}</div>}
+      {msg && <div className="mb-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success dark:bg-success/20" role="status">{msg}</div>}
       <form
         key={`${afiliado.id}-${afiliado.nome}-${afiliado.email}`}
         onSubmit={(e) => {
@@ -245,23 +266,23 @@ export function AfiliadoDados({
           chamar({ nome: f.get("nome"), email: f.get("email"), senha: f.get("senha") }, "Cadastro atualizado.");
         }}
       >
-        <div className="form-linha">
-          <label className="campo">Nome
+        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Nome
             <input name="nome" defaultValue={afiliado.nome} required />
           </label>
-          <label className="campo">E-mail de acesso
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">E-mail de acesso
             <input name="email" type="email" defaultValue={afiliado.email} required />
           </label>
-          <label className="campo">Nova senha (opcional, mín. 8)
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Nova senha (opcional, mín. 8)
             <input name="senha" type="password" autoComplete="new-password" minLength={8} placeholder="deixe em branco para manter" />
           </label>
         </div>
-        <div className="acoes">
-          <button className="btn ok" type="submit" disabled={enviando} aria-busy={enviando}>
+        <div className="flex gap-2 mt-3">
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit" disabled={enviando} aria-busy={enviando}>
             {enviando ? "Salvando…" : "Salvar"}
           </button>
           <button
-            className="btn"
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline"
             type="button"
             disabled={enviando}
             onClick={() => chamar({ ativo: !afiliado.ativo }, afiliado.ativo ? "Afiliado desativado." : "Afiliado reativado.")}
@@ -325,9 +346,9 @@ export function FunilProdutos({
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>{editando ? `Editar produto ${editando.idioma}/${editando.produto}` : "Novo produto"}</h2>
-      <p className="dica">
+      <p className="text-sm text-muted-foreground m-0 mb-3">
         Um produto por passo (front, up1, up2...). A plataforma sai do link e define o parâmetro do código. Sem produto,
         o passo não vende.
       </p>
@@ -341,16 +362,16 @@ export function FunilProdutos({
           if (!editando) e.currentTarget.reset();
         }}
       >
-        <div className="form-linha">
-          <label className="campo">Idioma
+        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Idioma
             <select name="idioma" defaultValue={editando?.idioma || idiomas[0] || "en"}>
               {(idiomas.length ? idiomas : ["en"]).map((i) => <option key={i} value={i}>{i}</option>)}
             </select>
           </label>
-          <label className="campo">Produto (slot)
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Produto (slot)
             <input name="produto" defaultValue={editando?.produto || ""} required placeholder="front, up1, up2..." readOnly={Boolean(editando)} />
           </label>
-          <label className="campo" style={{ flex: 2 }}>Link do checkout
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs" style={{ flex: 2 }}>Link do checkout
             <input
               name="link"
               defaultValue={editando?.link || ""}
@@ -368,40 +389,40 @@ export function FunilProdutos({
                 if (!/perfectpay|paggins|centerpag|kiwify|lastlink|ticto/i.test(v)) setLinkRuim(v);
               }}
             />
-            {linkRuim ? <span className="erro-campo" id="erro-link-produto">Plataforma não reconhecida neste link.</span> : null}
+            {linkRuim ? <span className="block mt-1 text-xs font-semibold text-destructive" id="erro-link-produto">Plataforma não reconhecida neste link.</span> : null}
           </label>
         </div>
-        <div className="acoes">
-          <button className="btn ok" type="submit" disabled={enviando} aria-busy={enviando}>
+        <div className="flex gap-2 mt-3">
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit" disabled={enviando} aria-busy={enviando}>
             {enviando ? "Salvando…" : editando ? "Salvar" : "Cadastrar produto"}
           </button>
           {editando && (
-            <button className="btn" type="button" onClick={() => setEditando(null)} disabled={enviando}>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="button" onClick={() => setEditando(null)} disabled={enviando}>
               Cancelar
             </button>
           )}
         </div>
       </form>
 
-      <div className="tabela-wrap esp-topo-largo">
-        <table className="tabela">
+      <div className="mt-4 w-full overflow-x-auto">
+        <table className="w-full caption-bottom text-sm">
           <thead>
             <tr><th>Idioma</th><th>Produto</th><th>Link</th><th>Plataforma</th><th>Parâmetro</th><th></th></tr>
           </thead>
           <tbody>
             {produtos.length === 0 ? (
-              <tr><td colSpan={6} className="vazio">Nenhum produto cadastrado. Sem produto o funil não vende.</td></tr>
+              <tr><td colSpan={6} className="text-muted-foreground">Nenhum produto cadastrado. Sem produto o funil não vende.</td></tr>
             ) : produtos.map((p) => (
               <tr key={`${p.idioma}|${p.produto}`}>
                 <td>{p.idioma}</td>
                 <td>{p.produto}</td>
-                <td className="mono quebra" style={{ maxWidth: 380 }}>{p.link}</td>
-                <td>{p.plataforma === "outro" ? <span className="selo erro">outro</span> : <span className="selo">{p.plataforma}</span>}</td>
-                <td className="mono">{p.parametro}</td>
+                <td className="font-mono text-xs break-all" style={{ maxWidth: 380 }}>{p.link}</td>
+                <td>{p.plataforma === "outro" ? <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">outro</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground">{p.plataforma}</span>}</td>
+                <td className="font-mono text-xs">{p.parametro}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
-                  <button className="btn pequeno" onClick={() => setEditando(p)}>Editar</button>{" "}
+                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => setEditando(p)}>Editar</button>{" "}
                   <button
-                    className="btn pequeno perigo"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
                     disabled={enviando}
                     onClick={() => {
                       // Remover o produto apaga o código do afiliado naquele
@@ -458,9 +479,9 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>Cadastrar afiliado</h2>
-      <p className="dica">
+      <p className="text-sm text-muted-foreground m-0 mb-3">
         Só nome, e-mail e senha. O código de comissão não é pedido aqui: ele pertence ao checkout, não à pessoa — a
         PerfectPay emite um código por produto. Depois de cadastrar, libere os produtos e informe o código de cada
         checkout na tela do afiliado.
@@ -478,32 +499,35 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
           e.currentTarget.reset();
         }}
       >
-        <div className="form-linha">
-          <label className="campo">Nome
+        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Nome
             <input name="nome" required placeholder="Maria Silva" />
           </label>
-          <label className="campo">E-mail de acesso
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">E-mail de acesso
             <input name="email" type="email" required />
           </label>
-          <label className="campo">Senha do painel
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Senha do painel
             <input name="senha" type="password" required minLength={8} autoComplete="new-password" />
           </label>
         </div>
-        <div className="esp-topo">
-          <button className="btn ok" type="submit" disabled={enviando} aria-busy={enviando}>
+        <p className="m-0 mb-3 text-xs text-muted-foreground">
+          A senha pode ser definida depois, na ficha do afiliado. Aqui ela já entra valendo.
+        </p>
+        <div className="mt-3">
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit" disabled={enviando} aria-busy={enviando}>
             {enviando ? "Cadastrando…" : "Cadastrar afiliado"}
           </button>
         </div>
       </form>
 
-      <div className="tabela-wrap esp-topo-largo">
-        <table className="tabela">
+      <div className="mt-4 w-full overflow-x-auto">
+        <table className="w-full caption-bottom text-sm">
           <thead>
             <tr><th>Nome</th><th>E-mail</th><th>Produtos liberados</th><th>Códigos</th><th>Domínios</th><th>Ativo</th><th></th></tr>
           </thead>
           <tbody>
             {afiliados.length === 0 ? (
-              <tr><td colSpan={7} className="vazio">Nenhum afiliado cadastrado.</td></tr>
+              <tr><td colSpan={7} className="text-muted-foreground">Nenhum afiliado cadastrado.</td></tr>
             ) : afiliados.map((a) => (
               <tr key={a.id}>
                 <td>{a.nome || "-"}</td>
@@ -511,12 +535,12 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
                 <td>{a.funis}</td>
                 <td>{a.codigos}</td>
                 <td>{a.dominios}</td>
-                <td>{a.ativo ? <span className="selo ok">sim</span> : <span className="selo erro">não</span>}</td>
+                <td>{a.ativo ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">sim</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">não</span>}</td>
                 <td>
                   {/* navegação não é ação primária: fica no botão neutro */}
-                  <Link className="btn pequeno" href={`/admin/afiliados/${a.id}`}>Abrir / atribuir</Link>{" "}
+                  <Link className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" href={`/admin/afiliados/${a.id}`}>Abrir / atribuir</Link>{" "}
                   <button
-                    className="btn pequeno perigo"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
                     disabled={enviando}
                     onClick={() => {
                       // O afiliado leva junto domínios e códigos; e o acesso
@@ -579,10 +603,10 @@ export function DominiosSistemaAdmin({ dominios, funis }: { dominios: DominioSis
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>Registrar domínio do sistema (produtor)</h2>
-      {erro && <div className="alerta erro" role="alert">{erro}</div>}
-      {msg && <div className="alerta ok" role="status">{msg}</div>}
+      {erro && <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive dark:bg-destructive/20" role="alert">{erro}</div>}
+      {msg && <div className="mb-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success dark:bg-success/20" role="status">{msg}</div>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -591,48 +615,48 @@ export function DominiosSistemaAdmin({ dominios, funis }: { dominios: DominioSis
           e.currentTarget.reset();
         }}
       >
-        <div className="form-linha">
-          <label className="campo" style={{ flex: 2 }}>Domínio
+        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs" style={{ flex: 2 }}>Domínio
             <input name="host" required placeholder="meuproduto.com" />
           </label>
-          <label className="campo">Funil de destino
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Funil de destino
             <select name="funil" defaultValue="">
               <option value="">(site principal da Cúpula)</option>
               {funis.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
             </select>
           </label>
         </div>
-        <div className="esp-topo">
-          <button className="btn ok" type="submit">Registrar domínio</button>
+        <div className="mt-3">
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit">Registrar domínio</button>
         </div>
       </form>
 
-      <div className="tabela-wrap esp-topo-largo">
-        <table className="tabela">
+      <div className="mt-4 w-full overflow-x-auto">
+        <table className="w-full caption-bottom text-sm">
           <thead>
             <tr><th>Domínio</th><th>Funil</th><th>Status</th><th>Nameservers</th><th>Pixel</th><th>Para afiliados</th><th>Ações</th></tr>
           </thead>
           <tbody>
             {dominios.length === 0 ? (
-              <tr><td colSpan={7} className="vazio">Nenhum domínio do sistema.</td></tr>
+              <tr><td colSpan={7} className="text-muted-foreground">Nenhum domínio do sistema.</td></tr>
             ) : dominios.map((d) => (
               <tr key={d.host}>
-                <td className="mono">{d.host}</td>
+                <td className="font-mono text-xs">{d.host}</td>
                 {/* funil vazio = site principal da Cúpula; se o funil de
                     destino foi apagado a linha vira NULL e cai no "-" */}
-                <td>{d.funil || <span className="vazio">site principal</span>}</td>
+                <td>{d.funil || <span className="text-muted-foreground">site principal</span>}</td>
                 <td><span className={d.status === "ativo" ? "selo ok" : "selo aviso"}>{d.status}</span></td>
-                <td className="mono" style={{ maxWidth: 260 }}>{d.nameservers.join(", ") || "-"}</td>
-                <td className="mono">{d.pixelId || "-"} {d.pixelTokenSalvo ? <span className="selo ok">token</span> : null}</td>
-                <td>{d.paraAfiliados ? <span className="selo ok">sim</span> : <span className="selo erro">não</span>}</td>
+                <td className="font-mono text-xs" style={{ maxWidth: 260 }}>{d.nameservers.join(", ") || "-"}</td>
+                <td className="font-mono text-xs">{d.pixelId || "-"} {d.pixelTokenSalvo ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">token</span> : null}</td>
+                <td>{d.paraAfiliados ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">sim</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">não</span>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
-                  <button className="btn pequeno" onClick={() => chamar({ host: d.host, verificar: true }, "Status conferido.")}>Verificar</button>{" "}
-                  <button className="btn pequeno" onClick={() => setAlvoPixels(d)}>Pixel/Token</button>{" "}
-                  <button className="btn pequeno" onClick={() => chamar({ host: d.host, paraAfiliados: !d.paraAfiliados })}>
+                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => chamar({ host: d.host, verificar: true }, "Status conferido.")}>Verificar</button>{" "}
+                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => setAlvoPixels(d)}>Pixel/Token</button>{" "}
+                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => chamar({ host: d.host, paraAfiliados: !d.paraAfiliados })}>
                     {d.paraAfiliados ? "Tirar dos afiliados" : "Liberar afiliados"}
                   </button>{" "}
                   <button
-                    className="btn pequeno perigo"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
                     onClick={() => {
                       if (confirm(`Remover ${d.host}?`)) chamar({ host: d.host, remover: true });
                     }}
@@ -647,7 +671,7 @@ export function DominiosSistemaAdmin({ dominios, funis }: { dominios: DominioSis
       </div>
 
       {alvoPixels && (
-        <div className="painel-inline">
+        <div className="mt-4 rounded-lg p-4 shadow-xs ring-1 ring-foreground/10">
           <h2>Pixel e Token de {alvoPixels.host}</h2>
           <form
             onSubmit={(e) => {
@@ -656,17 +680,17 @@ export function DominiosSistemaAdmin({ dominios, funis }: { dominios: DominioSis
               chamar({ host: alvoPixels.host, pixels: true, pixelId: f.get("pixelId"), pixelToken: f.get("pixelToken") }, "Pixels gravados.");
             }}
           >
-            <div className="form-linha">
-              <label className="campo">Pixel ID
+            <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Pixel ID
                 <input name="pixelId" defaultValue={alvoPixels.pixelId} placeholder="123456789012345" />
               </label>
-              <label className="campo">Token CAPI {alvoPixels.pixelTokenSalvo ? "(salvo — deixe em branco para manter)" : ""}
+              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Token CAPI {alvoPixels.pixelTokenSalvo ? "(salvo — deixe em branco para manter)" : ""}
                 <input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
               </label>
             </div>
-            <div className="acoes">
-              <button className="btn ok" type="submit">Salvar</button>
-              <button className="btn" type="button" onClick={() => setAlvoPixels(null)}>Cancelar</button>
+            <div className="flex gap-2 mt-3">
+              <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit">Salvar</button>
+              <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="button" onClick={() => setAlvoPixels(null)}>Cancelar</button>
             </div>
           </form>
         </div>
@@ -697,7 +721,7 @@ export function PixelsProdutorAdmin({ pixels, funis }: { pixels: PixelProdutor[]
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>Pixel do produtor (fallback por funil/idioma)</h2>
       <Erro msg={erro} />
       <form
@@ -708,49 +732,49 @@ export function PixelsProdutorAdmin({ pixels, funis }: { pixels: PixelProdutor[]
           e.currentTarget.reset();
         }}
       >
-        <div className="form-linha">
-          <label className="campo">Funil
+        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Funil
             <input name="funil" list="lista-funis-px" required placeholder="whatsapp" />
             <datalist id="lista-funis-px">
               {funis.map((f) => <option key={f.id} value={f.id} />)}
             </datalist>
           </label>
-          <label className="campo">Idioma
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Idioma
             <input name="idioma" defaultValue="en" required />
           </label>
-          <label className="campo">Pixel ID
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Pixel ID
             <input name="pixelId" required placeholder="123456789012345" />
           </label>
-          <label className="campo">Token CAPI
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Token CAPI
             <input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
           </label>
-          <label className="campo">Nome
+          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Nome
             <input name="nome" placeholder="[SPY INGLES]" />
           </label>
         </div>
-        <div className="esp-topo">
-          <button className="btn ok" type="submit">Salvar</button>
+        <div className="mt-3">
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit">Salvar</button>
         </div>
       </form>
 
-      <div className="tabela-wrap esp-topo-largo">
-        <table className="tabela">
+      <div className="mt-4 w-full overflow-x-auto">
+        <table className="w-full caption-bottom text-sm">
           <thead>
             <tr><th>Funil</th><th>Idioma</th><th>Pixel</th><th>Token</th><th>Nome</th><th></th></tr>
           </thead>
           <tbody>
             {pixels.length === 0 ? (
-              <tr><td colSpan={6} className="vazio">Nenhum pixel do produtor cadastrado.</td></tr>
+              <tr><td colSpan={6} className="text-muted-foreground">Nenhum pixel do produtor cadastrado.</td></tr>
             ) : pixels.map((p) => (
               <tr key={`${p.funil}|${p.idioma}`}>
-                <td className="mono">{p.funil}</td>
+                <td className="font-mono text-xs">{p.funil}</td>
                 <td>{p.idioma}</td>
-                <td className="mono">{p.pixelId}</td>
-                <td>{p.temToken ? <span className="selo ok">salvo</span> : <span className="selo aviso">sem token</span>}</td>
+                <td className="font-mono text-xs">{p.pixelId}</td>
+                <td>{p.temToken ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">salvo</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-warning/10 px-2 text-xs font-medium whitespace-nowrap text-warning dark:bg-warning/20">sem token</span>}</td>
                 <td>{p.nome || "-"}</td>
                 <td>
                   <button
-                    className="btn pequeno perigo"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
                     onClick={() => {
                       if (confirm(`Remover pixel ${p.funil}/${p.idioma}?`)) chamar({ remover: true, funil: p.funil, idioma: p.idioma });
                     }}

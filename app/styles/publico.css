@@ -1,0 +1,63 @@
+/* ============================================================================
+   PÚBLICO — login e página de funil, que rodam fora do shell do painel.
+   ========================================================================= */
+@layer components {
+  /* moldura de página fora do painel (o funil abre sem sidebar) */
+  .pagina-larga {
+    min-height: 100vh;
+    padding: var(--e-6) var(--e-5);
+    background: var(--fundo);
+  }
+
+  .conteudo-largo {
+    width: 100%;
+    max-width: 860px;
+    margin: 0 auto;
+  }
+
+  .login-box {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--e-5);
+  }
+
+  .login-card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--cartao);
+    border: 1px solid var(--borda);
+    border-radius: var(--radius);
+    padding: var(--e-5) var(--e-5) var(--e-6);
+    box-shadow: var(--shadow-3);
+  }
+
+  .login-card h1 {
+    font-size: var(--t-lg);
+    margin-bottom: var(--e-1);
+  }
+
+  .login-card .sub {
+    color: var(--mudo);
+    font-size: var(--t-sm);
+    margin: 0 0 20px;
+  }
+
+  .login-card .btn {
+    width: 100%;
+    margin-top: var(--e-2);
+  }
+
+  /* saída bruta de diagnóstico (MCP): bloco legível de texto técnico */
+  .resultado-bruto {
+    background: var(--superficie-linha);
+    border: 1px solid var(--borda);
+    border-radius: var(--r-sm);
+    padding: var(--e-3);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 320px;
+    overflow: auto;
+  }
+}

@@ -1,21 +1,18 @@
 /* ============================================================================
    ALIASES pt-BR — ponte para as telas ainda não migradas.
-   Cada bloco sai quando o grep da classe que o usa zerar.
-   Origem: docs/design-system/tokens.css §G
+   Regra: um bloco sai quando o grep da classe que o usa zerar. Ficaram só os
+   aliases com consumidor real hoje; os demais já foram trocados no globals.
    ========================================================================= */
 :root {
+  /* usados pelas classes legadas do globals.css */
   --fundo:               var(--background);
   --cartao:              var(--card);
   --texto:               var(--foreground);
-  --texto-inverso:       var(--primary-foreground);
   --mudo:                var(--muted-foreground);
   --borda:               var(--border);
   --borda-campo:         var(--field-border);
   --teal:                var(--primary);
   --teal-escuro:         var(--primary-hover);
-  --teal-suave:          var(--primary-soft);
-  /* #5f8f8a dava 3,1:1 com branco; agora o par é bg/fg/borda, não a cor sozinha */
-  --teal-desativado:     var(--disabled-bg);
   --ok:                  var(--success);
   --ok-fundo:            var(--success-surface);
   --ok-borda:            var(--success-border);
@@ -26,26 +23,17 @@
   --aviso-fundo:         var(--warning-surface);
   --aviso-borda:         var(--warning-border);
   --foco:                var(--ring);
-  --superficie-hover:    var(--muted);
-  --superficie-ativa:    var(--secondary);
   --superficie-linha:    var(--surface-sunken);
-  --barra:               var(--sidebar);
-  --barra-texto:         var(--sidebar-foreground);
-  --barra-link:          var(--sidebar-foreground);
-  --barra-hover:         var(--sidebar-accent);
-  --barra-borda:         var(--sidebar-border);
-  --barra-mudo:          var(--sidebar-muted);
-  --foco-barra:          var(--sidebar-ring);
 
   --r-sm:                var(--radius-sm);
   --r-pill:              var(--radius-pill);
 
-  --e-1:                 var(--spacing);
-  --e-2:                 calc(var(--spacing) * 2);
-  --e-3:                 calc(var(--spacing) * 3);
-  --e-4:                 calc(var(--spacing) * 4);
-  --e-5:                 calc(var(--spacing) * 6);
-  --e-6:                 calc(var(--spacing) * 8);
+  --e-1:                 var(--tc-space);
+  --e-2:                 calc(var(--tc-space) * 2);
+  --e-3:                 calc(var(--tc-space) * 3);
+  --e-4:                 calc(var(--tc-space) * 4);
+  --e-5:                 calc(var(--tc-space) * 6);
+  --e-6:                 calc(var(--tc-space) * 8);
 
   --t-xs:                var(--text-xs);
   --t-sm:                var(--text-sm);
@@ -54,10 +42,10 @@
   --t-lg:                var(--text-lg);
   --t-xl:                var(--text-xl);
 
-  --anel-foco:           0 0 0 3px color-mix(in oklab, var(--ring) 35%, transparent);
-  --sombra-2:            var(--shadow-2);
+  /* usados por `style` inline nas shells até elas migrarem para componente */
+  --barra-texto:         var(--sidebar-foreground);
 
-  /* nunca declaradas no CSS antigo, mas usadas em RoboTeste.tsx:200 */
+  /* usados pelo RoboTeste.tsx:200 e nunca declarados antes */
   --r-md:                var(--radius-md);
   --superficie:          var(--card);
 }

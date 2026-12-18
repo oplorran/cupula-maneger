@@ -1,4 +1,5 @@
 import { DominiosSistemaAdmin } from "@/components/AdminForms";
+import { Breadcrumb, PageHeader  } from "@/components/ui";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -34,12 +35,8 @@ export default async function AdminDominiosPage() {
   }));
   return (
     <>
-      <div className="titulo-pagina">
-        <div>
-          <h1>Domínios do sistema</h1>
-          <div className="sub">Domínios do produtor apontados para a Cúpula via MCP (CS-012)</div>
-        </div>
-      </div>
+      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Domínios" }]} className="mb-3" />
+      <PageHeader titulo="Domínios do sistema" descricao="Domínios do produtor apontados para a Cúpula via MCP (CS-012)" />
       <DominiosSistemaAdmin dominios={dominios} funis={funis.map((f) => ({ ...f, ordem: Number(f.ordem) }))} />
     </>
   );

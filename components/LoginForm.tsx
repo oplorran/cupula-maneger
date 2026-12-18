@@ -3,6 +3,8 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { Alert, Button, FormField, Input } from "@/components/ui";
+
 export function LoginForm({ papel }: { papel: "admin" | "afiliado" }) {
   const router = useRouter();
   const [erro, setErro] = useState("");
@@ -57,41 +59,35 @@ export function LoginForm({ papel }: { papel: "admin" | "afiliado" }) {
       <form className="login-card" onSubmit={enviar} aria-busy={enviando}>
         <h1>Cúpula Manager</h1>
         <p className="sub">{papel === "admin" ? "Acesso administrativo" : "Painel do afiliado"}</p>
-        <label className="campo">
-          E-mail
-          <input
+        <FormField label="E-mail" htmlFor="login-email" obrigatorio>
+          <Input
             name="email"
             type="email"
-            required
             autoComplete="username"
             autoFocus
             disabled={enviando}
-            aria-invalid={Boolean(erro)}
-            aria-describedby={erro ? "erro-login" : undefined}
+            invalido={Boolean(erro)}
           />
-        </label>
-        <label className="campo">
-          Senha
-          <input
+        </FormField>
+        <FormField label="Senha" htmlFor="login-senha" obrigatorio>
+          <Input
             name="senha"
             type="password"
-            required
             // A regra mínima também é checada no servidor; aqui só evita ida.
             minLength={8}
             autoComplete="current-password"
             disabled={enviando}
-            aria-invalid={Boolean(erro)}
-            aria-describedby={erro ? "erro-login" : undefined}
+            invalido={Boolean(erro)}
           />
-        </label>
+        </FormField>
         {erro && (
-          <p className="alerta erro" role="alert" id="erro-login">
+          <Alert tom="erro" papel="alert" className="mb-3">
             {erro}
-          </p>
+          </Alert>
         )}
-        <button className="btn ok" type="submit" disabled={enviando} aria-busy={enviando}>
+        <Button variante="primary" type="submit" larguraTotal carregando={enviando}>
           {enviando ? "Entrando…" : "Entrar"}
-        </button>
+        </Button>
       </form>
     </div>
   );

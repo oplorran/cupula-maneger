@@ -151,49 +151,49 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
 
   if (!funis.length) {
     return (
-      <div className="cartao">
+      <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
         <h2>Robô de teste</h2>
-        <div className="vazio">{admin ? "Cadastre um funil para rodar o robô." : "Você ainda não tem funil liberado."}</div>
+        <div className="text-muted-foreground">{admin ? "Cadastre um funil para rodar o robô." : "Você ainda não tem funil liberado."}</div>
       </div>
     );
   }
 
   return (
-    <div className="cartao">
+    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
       <h2>Robô de teste (CS-004)</h2>
-      <p className="vazio texto-sm" style={{ marginTop: 0 }}>
+      <p className="text-sm text-muted-foreground" style={{ marginTop: 0 }}>
         Abre o funil de verdade e confere se o seu código chega ao checkout, se o pixel é o do seu domínio e se os
         eventos saem para o CAPI.
       </p>
 
-      <div className="form-linha">
-        <label className="campo">Funil
+      <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
+        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Funil
           <select value={funil} onChange={(e) => setFunil(e.target.value)}>
             {funis.map((f) => <option key={f.id} value={f.id}>{f.nome || f.id}</option>)}
           </select>
         </label>
-        <label className="campo">Idioma
+        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Idioma
           <select value={idiomaEfetivo} onChange={(e) => setIdioma(e.target.value)}>
             {idiomasDisponiveis.map((i) => <option key={i} value={i}>{i}</option>)}
           </select>
         </label>
-        <label className="campo">Usuário ou telefone (opcional)
+        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Usuário ou telefone (opcional)
           <input value={alvo} onChange={(e) => setAlvo(e.target.value)} placeholder="@perfil ou telefone" />
         </label>
       </div>
 
-      <div className="esp-topo" style={{ display: "flex", gap: "var(--e-2)", alignItems: "center", flexWrap: "wrap" }}>
-        <button className="btn ok" onClick={iniciar} disabled={rodando || !funil || !idiomaEfetivo}>
+      <div className="mt-3" style={{ display: "flex", gap: "var(--e-2)", alignItems: "center", flexWrap: "wrap" }}>
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" onClick={iniciar} disabled={rodando || !funil || !idiomaEfetivo}>
           {rodando ? "Robô rodando..." : "Rodar robô"}
         </button>
-        {url && <button className="btn" onClick={encerrar}>Fechar</button>}
-        {codigo && <span className="mono texto-sm texto-mudo">código: {codigo}</span>}
+        {url && <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" onClick={encerrar}>Fechar</button>}
+        {codigo && <span className="font-mono text-sm text-muted-foreground">código: {codigo}</span>}
       </div>
 
-      {erro && <div className="alerta erro esp-topo">{erro}</div>}
+      {erro && <div className="rounded-sm border border-border bg-muted px-4 py-3 text-sm mb-3 erro mt-3">{erro}</div>}
 
       {url && (
-        <div className="esp-topo">
+        <div className="mt-3">
           <iframe
             src={url}
             title="Robô de teste"
@@ -203,13 +203,13 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
       )}
 
       {eventos.length > 0 && (
-        <div className="esp-topo">
-          <h3 className="texto-sm">Linha do tempo</h3>
-          <ul className="lista-timeline">
+        <div className="mt-3">
+          <h3 className="text-sm">Linha do tempo</h3>
+          <ul className="list-none m-0 mt-2 p-0 max-h-[240px] overflow-auto border border-border rounded-sm bg-surface-sunken">
             {eventos.map((e, i) => (
               <li key={i}>
                 <span className={`selo ${e.tipo === "checkout" ? "ok" : "neutro"}`}>{e.rotulo}</span>{" "}
-                <span className="mono texto-sm quebra">{e.detalhe}</span>
+                <span className="font-mono text-sm break-all">{e.detalhe}</span>
               </li>
             ))}
           </ul>
@@ -220,9 +220,9 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
         <div className={`alerta ${veredito.ok ? "ok" : "erro"} esp-topo`}>
           <strong>{veredito.ok ? "Protocolo aprovado" : "Protocolo reprovado"}</strong>
           {veredito.ok ? (
-            <div className="texto-sm">Checkout com o código, pixel do domínio e CAPI identificados.</div>
+            <div className="text-sm">Checkout com o código, pixel do domínio e CAPI identificados.</div>
           ) : (
-            <ul className="texto-sm" style={{ margin: "var(--e-2) 0 0", paddingLeft: "1.2em" }}>
+            <ul className="text-sm" style={{ margin: "var(--e-2) 0 0", paddingLeft: "1.2em" }}>
               {veredito.motivos.map((m, i) => <li key={i}>{m}</li>)}
             </ul>
           )}

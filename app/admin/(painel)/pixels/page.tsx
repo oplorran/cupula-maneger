@@ -1,3 +1,4 @@
+import { Breadcrumb, PageHeader  } from "@/components/ui";
 import { PixelsProdutorAdmin } from "@/components/AdminForms";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -18,12 +19,8 @@ export default async function AdminPixelsPage() {
   );
   return (
     <>
-      <div className="titulo-pagina">
-        <div>
-          <h1>Pixels do produtor</h1>
-          <div className="sub">Fallback de Pixel/Token por funil e idioma quando o domínio não tem configuração própria</div>
-        </div>
-      </div>
+      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Pixels do produtor" }]} className="mb-3" />
+      <PageHeader titulo="Pixels do produtor" descricao="Fallback de Pixel/Token por funil e idioma quando o domínio não tem configuração própria" />
       <PixelsProdutorAdmin
         pixels={rows.map((r) => ({
           funil: r.funil,

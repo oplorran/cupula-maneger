@@ -15,15 +15,15 @@ export default function CarregandoAdmin() {
 
       <div className="titulo-pagina">
         <div>
-          <div className="esqueleto" style={{ width: 220, height: 26 }} />
-          <div className="esqueleto" style={{ width: 320, height: 13, marginTop: 10 }} />
+          <div className="animate-pulse rounded-md bg-muted" style={{ width: 220, height: 26 }} />
+          <div className="animate-pulse rounded-md bg-muted" style={{ width: 320, height: 13, marginTop: 10 }} />
         </div>
       </div>
 
-      <div className="cartao">
-        <div className="esqueleto" style={{ width: 180, height: 18 }} />
+      <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10">
+        <div className="animate-pulse rounded-md bg-muted" style={{ width: 180, height: 18 }} />
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="esqueleto" style={{ height: 38, marginTop: 12 }} />
+          <div key={i} className="animate-pulse rounded-md bg-muted" style={{ height: 38, marginTop: 12 }} />
         ))}
       </div>
     </div>
