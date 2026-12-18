@@ -145,6 +145,33 @@ export async function funilDoHost(hostBruto: string): Promise<string> {
   return d?.funil || "";
 }
 
+/**
+ * Dominio do afiliado dono de um codigo.
+ *
+ * O webhook da PerfectPay nem sempre traz a URL da venda. Sem ela o Purchase
+ * caia no pixel do produtor, mesmo sendo venda de afiliado. Aqui o codigo
+ * devolve o dominio dele para o pixel seguir o dominio, como deve.
+ *
+ * Codigo de front e de upsell do mesmo afiliado podem ter dominios diferentes;
+ * vale o dominio do funil em que o codigo foi emitido. Quando ha mais de um,
+ * o mais antigo ganha — e melhor creditar um dominio dele do que o produtor.
+ */
+export async function hostDoCodigo(codigo: string): Promise<string> {
+  const c = String(codigo || "").trim().toUpperCase();
+  if (!c) return "";
+  await garantirSchema();
+  const rows = await sql<{ host: string }>(
+    `SELECT d.host
+       FROM afiliado_codigos c
+       JOIN afiliado_dominios d ON d.afiliado_id = c.afiliado_id AND d.funil = c.funil
+      WHERE upper(c.codigo) = $1 AND d.pixel_id IS NOT NULL
+      ORDER BY d.id
+      LIMIT 1`,
+    [c],
+  );
+  return rows[0]?.host ? normalizarHost(rows[0].host) : "";
+}
+
 export async function hostEhAfiliado(hostBruto: string): Promise<boolean> {
   const host = normalizarHost(hostBruto);
   if (!host) return false;

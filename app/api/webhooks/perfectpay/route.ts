@@ -1,8 +1,16 @@
 import { NextResponse } from "next/server";
-import { compraNoCapi } from "@/lib/capi";
-import { sql } from "@/lib/db";
+import { compraNoCapi, funilDoEvento } from "@/lib/capi";
+import { sql, transaction } from "@/lib/db";
 import { lerPedidoPerfect } from "@/lib/perfectpay";
+import { hostDaUrl, hostDoCodigo } from "@/lib/pixel-resolver";
 import { garantirSchema } from "@/lib/schema";
+import {
+  autenticarToken,
+  ipDoCorpo,
+  mascararRaw,
+  validarPayload,
+  verificarAssinatura,
+} from "@/lib/webhook-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,99 +23,180 @@ export async function GET() {
   });
 }
 
+/**
+ * Ordem do POST: parse → token → validação → HMAC → registro → gravação.
+ *
+ * Nada é gravado antes de autenticar (antes, payload de qualquer um entrava em
+ * `webhook_logs`, então a tabela era um alvo de escrita livre) e nada vira venda
+ * antes de passar pela validação mínima (corpo vazio virava venda `unknown`
+ * com pedido sintético). Recusa respondendo 400/401/403 faz a PerfectPay
+ * reentregar em vez de o erro passar em silêncio.
+ */
 export async function POST(req: Request) {
   const raw = await req.text();
-  let payload: Record<string, unknown> = {};
+
+  let payload: Record<string, unknown>;
   try {
-    payload = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-  } catch {
-    payload = {};
-  }
-  const headers = Object.fromEntries(req.headers.entries());
-  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || req.headers.get("cf-connecting-ip") || "";
-
-  await sql(
-    `INSERT INTO webhook_logs (plataforma, raw, payload, headers, ip) VALUES ('perfectpay', $1, $2::jsonb, $3::jsonb, $4)`,
-    [raw.slice(0, 200_000), raw ? JSON.stringify(payload) : null, JSON.stringify(headers), ip || null],
-  ).catch(() => {});
-
-  const esperado = (process.env.PERFECTPAY_WEBHOOK_TOKEN || "").trim();
-  if (esperado) {
-    const token = String(payload.token || payload.api_token || "");
-    if (token !== esperado) {
-      return NextResponse.json({ error: "Invalid webhook token" }, { status: 403 });
+    const lido = raw ? JSON.parse(raw) : null;
+    if (!lido || typeof lido !== "object" || Array.isArray(lido)) {
+      return NextResponse.json({ error: "payload_invalido" }, { status: 400 });
     }
+    payload = lido as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "json_invalido" }, { status: 400 });
   }
+
+  const token = autenticarToken(req, payload);
+  if (!token.ok) {
+    return NextResponse.json({ error: token.erro }, { status: token.status });
+  }
+
+  // Validação antes do HMAC: corpo malformado é erro do chamador (400), não
+  // falha de credencial. Também evita guardar lixo autenticado na auditoria.
+  const validacao = validarPayload(payload);
+  if (!validacao.ok) {
+    return NextResponse.json({ error: validacao.erro }, { status: 400 });
+  }
+
+  const assinatura = verificarAssinatura(req, raw, payload);
+  if (!assinatura.ok) {
+    return NextResponse.json({ error: assinatura.erro }, { status: assinatura.status });
+  }
+
+  const ip = ipDoCorpo(payload) || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || req.headers.get("cf-connecting-ip") || null;
+
+  // Reentrega idêntica (mesma assinatura) dentro da janela: registra uma vez e
+  // responde ok, senão o gateway fica reenviando o mesmo corpo indefinidamente.
+  // Sem assinatura configurada a coluna fica nula e o índice parcial não vale,
+  // então a checagem de replay só existe com HMAC ligado.
+  let replay = false;
+  try {
+    const [log] = await sql<{ id: number }>(
+      `INSERT INTO webhook_logs (plataforma, raw, payload, headers, ip, assinatura)
+       VALUES ('perfectpay', $1, $2::jsonb, $3::jsonb, $4, $5)
+       ON CONFLICT (assinatura) WHERE assinatura IS NOT NULL DO NOTHING
+       RETURNING id`,
+      [
+        mascararRaw(raw.slice(0, 200_000), payload),
+        raw ? JSON.stringify(payload) : null,
+        JSON.stringify(Object.fromEntries(req.headers.entries())),
+        ip,
+        assinatura.assinatura,
+      ],
+    );
+    // Linha não inserida = assinatura já registrada antes.
+    replay = Boolean(assinatura.assinatura) && !log;
+  } catch (erro) {
+    // Log não é crítico para a venda: se falhar, segue (a PerfectPay não deve
+    // perder a venda porque a tabela de auditoria está com problema).
+    console.error("[perfectpay] log", erro instanceof Error ? erro.message : erro);
+  }
+
+  if (replay) return NextResponse.json({ ok: true, received: true, replay: true });
 
   const pedido = lerPedidoPerfect(payload);
   if (pedido.teste) return NextResponse.json({ ok: true, received: true, test: true });
-  if (!pedido.email && !pedido.pedido) {
-    return NextResponse.json({ ok: true, received: true, skipped: "empty" });
-  }
 
   try {
     await garantirSchema();
 
-    // Idempotência: Purchase aprovada ja processada nao dispara de novo.
-    if (pedido.status === "approved") {
-      const ja = await sql<{ status: string }>(
-        `SELECT status FROM vendas WHERE pedido = $1 AND status = 'approved' LIMIT 1`,
+    // O funil que a PerfectPay manda vem do utm_campaign, que quase nunca é o
+    // slug: gravar cru deixava a venda com um funil que não existe e o Purchase
+    // sem pixel. O host (da URL ou do código do afiliado) é o que aponta para
+    // um funil cadastrado, então ele decide.
+    const hostDaVenda = hostDaUrl(pedido.url || "") || (pedido.codigo ? await hostDoCodigo(pedido.codigo).catch(() => "") : "");
+    const funil = await funilDoEvento(pedido.funil, hostDaVenda);
+
+    // Idempotência e gravação na MESMA transação, com o pedido travado.
+    // Antes o "já aprovada?" era um SELECT solto antes do INSERT: dois POSTs
+    // simultâneos da mesma venda passavam os dois e ambos chamavam a CAPI.
+    // O `ON CONFLICT` salvava a linha, mas não a duplicidade do Purchase.
+    const decidir = await transaction(async (q) => {
+      const anterior = await q<{ status: string }>(
+        `SELECT status FROM vendas WHERE pedido = $1 FOR UPDATE`,
         [pedido.pedido],
       );
-      if (ja.length) return NextResponse.json({ ok: true, received: true, deduped: true });
+      // Reentrega de venda já aprovada: não grava de novo nem dispara Purchase.
+      if (pedido.status === "approved" && anterior[0]?.status === "approved") {
+        return "duplicada";
+      }
+
+      await q(
+        `INSERT INTO vendas (pedido, codigo, email, nome, telefone, produto, valor, comissao, moeda, status, evento, funil, idioma, url, payload)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)
+         ON CONFLICT (pedido) DO UPDATE SET
+           -- A PerfectPay reentrega: um 'pending' atrasado chegando depois de um
+           -- 'approved' rebaixava a venda e ela saía do faturamento. Status
+           -- terminal (reembolso/chargeback) nunca volta; pending não derruba aprovada.
+           status = CASE
+             WHEN vendas.status IN ('refunded', 'chargeback') THEN vendas.status
+             WHEN EXCLUDED.status IN ('pending', 'abandoned', 'unknown') AND vendas.status = 'approved' THEN vendas.status
+             ELSE EXCLUDED.status
+           END,
+           -- Reentrega sem sale_amount zerava o valor de uma venda aprovada e
+           -- ela saía do faturamento; o status ficava 'approved' valendo 0.
+           -- Só sobrescreve com valor que veio; 0 continua valendo se veio 0.
+           valor = CASE WHEN EXCLUDED.valor > 0 THEN EXCLUDED.valor ELSE COALESCE(vendas.valor, 0) END,
+           comissao = CASE WHEN EXCLUDED.comissao > 0 THEN EXCLUDED.comissao ELSE COALESCE(vendas.comissao, 0) END,
+           codigo = COALESCE(EXCLUDED.codigo, vendas.codigo),
+           email = COALESCE(EXCLUDED.email, vendas.email),
+           nome = COALESCE(EXCLUDED.nome, vendas.nome),
+           telefone = COALESCE(EXCLUDED.telefone, vendas.telefone),
+           evento = EXCLUDED.evento,
+           produto = EXCLUDED.produto,
+           payload = EXCLUDED.payload,
+           atualizado_em = now()`,
+        [
+          pedido.pedido,
+          pedido.credito ? null : pedido.codigo || null,
+          pedido.email,
+          pedido.nome,
+          pedido.telefone,
+          pedido.produto,
+          pedido.valor,
+          pedido.credito ? 0 : pedido.comissao,
+          pedido.moeda,
+          pedido.status,
+          `perfectpay:${pedido.status}`,
+          funil,
+          pedido.idioma,
+          pedido.url,
+          JSON.stringify(payload),
+        ],
+      );
+      return "gravada";
+    });
+
+    if (decidir === "duplicada") {
+      return NextResponse.json({ ok: true, received: true, deduped: true });
     }
 
-    await sql(
-      `INSERT INTO vendas (pedido, codigo, email, nome, telefone, produto, valor, comissao, moeda, status, evento, funil, idioma, url, payload)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)
-       ON CONFLICT (pedido) DO UPDATE SET
-         status = EXCLUDED.status,
-         valor = EXCLUDED.valor,
-         comissao = EXCLUDED.comissao,
-         codigo = COALESCE(EXCLUDED.codigo, vendas.codigo),
-         email = COALESCE(EXCLUDED.email, vendas.email),
-         nome = COALESCE(EXCLUDED.nome, vendas.nome),
-         telefone = COALESCE(EXCLUDED.telefone, vendas.telefone),
-         evento = EXCLUDED.evento,
-         produto = EXCLUDED.produto,
-         payload = EXCLUDED.payload,
-         atualizado_em = now()`,
-      [
-        pedido.pedido,
-        pedido.credito ? null : pedido.codigo || null,
-        pedido.email,
-        pedido.nome,
-        pedido.telefone,
-        pedido.produto,
-        pedido.valor,
-        pedido.credito ? 0 : pedido.comissao,
-        pedido.moeda,
-        pedido.status,
-        `perfectpay:${pedido.status}`,
-        pedido.funil,
-        pedido.idioma,
-        pedido.url,
-        JSON.stringify(payload),
-      ],
-    );
-
     if (!pedido.credito && pedido.status === "approved" && pedido.email) {
-      void compraNoCapi({
-        email: pedido.email,
-        phone: pedido.telefone,
-        nome: pedido.nome,
-        valor: pedido.valor,
-        moeda: pedido.moeda,
-        produto: pedido.produto,
-        pedido: pedido.pedido,
-        fbc: pedido.fbc,
-        fbp: pedido.fbp,
-        funil: pedido.funil,
-        idioma: pedido.idioma,
-        url: pedido.url,
-        afiliado: Boolean(pedido.codigo),
-        codigo: pedido.codigo,
-      }).catch((erro) => console.error("[perfectpay] capi", erro instanceof Error ? erro.message : erro));
+      // `await` no lugar de `void`: sem isso a falha da CAPI caia no limbo — a
+      // venda ja estava gravada e ninguem ficava sabendo que o Purchase nao saiu.
+      try {
+        await compraNoCapi({
+          email: pedido.email,
+          phone: pedido.telefone,
+          nome: pedido.nome,
+          valor: pedido.valor,
+          moeda: pedido.moeda,
+          produto: pedido.produto,
+          pedido: pedido.pedido,
+          fbc: pedido.fbc,
+          fbp: pedido.fbp,
+          funil,
+          idioma: pedido.idioma,
+          url: pedido.url,
+          afiliado: Boolean(pedido.codigo),
+          codigo: pedido.codigo,
+          clientIp: ip || undefined,
+        });
+      } catch (erro) {
+        // A venda ja esta gravada: falha de CAPI nao pode derrubar o webhook
+        // (a PerfectPay reentregaria e a venda voltaria). Loga e segue.
+        console.error("[perfectpay] capi", erro instanceof Error ? erro.message : erro);
+      }
     }
 
     if (pedido.credito) {

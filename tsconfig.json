@@ -13,6 +13,9 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "incremental": true,
+    // Os testes rodam direto com `node --test` (TS nativo do Node 24), que exige
+    // o caminho com `.ts`. Só o runner precisa disso; o app continua sem.
+    "allowImportingTsExtensions": true,
     "plugins": [
       {
         "name": "next"

@@ -105,24 +105,33 @@ export async function salvarCodigo(entrada: {
   if (!plataforma) return { ok: false, motivo: "checkout" };
   if (!formatoServe(plataforma, codigo)) return { ok: false, motivo: "formato" };
 
-  // O mesmo código pode legitimamente pertencer a dois afiliados em PRODUTOS
-  // diferentes na Paggins? Não: o código é a conta do afiliado. Então o teste
-  // é por dono do código, não por par slot-código.
+  // O código é a conta do afiliado, então a unicidade é por dono — nunca por
+  // par slot-código (o mesmo código repete entre upsells do mesmo afiliado).
+  // O gatilho `afiliado_codigos_dono_marca` também barra, para o caso de duas
+  // gravações concorrentes; aqui é só para dar mensagem antes de inserir.
   const conflito = await sql<{ afiliado_id: number }>(
-    `SELECT afiliado_id FROM afiliado_codigos WHERE plataforma = $1 AND codigo = $2 AND afiliado_id <> $3 LIMIT 1`,
+    `SELECT afiliado_id FROM afiliado_codigos
+      WHERE plataforma = $1 AND upper(codigo) = upper($2) AND afiliado_id <> $3 LIMIT 1`,
     [plataforma, codigo, afiliadoId],
   );
   if (conflito[0]) return { ok: false, motivo: "em_uso" };
 
-  const r = await sql<{ id: number }>(
-    `INSERT INTO afiliado_codigos (afiliado_id, funil, idioma, slot, plataforma, codigo)
-     VALUES ($1,$2,$3,$4,$5,$6)
-     ON CONFLICT (afiliado_id, funil, idioma, slot, plataforma)
-     DO UPDATE SET codigo = EXCLUDED.codigo
-     RETURNING id`,
-    [afiliadoId, funil, idioma, slot, plataforma, codigo],
-  );
-  return { ok: true, id: Number(r[0]?.id) };
+  try {
+    const r = await sql<{ id: number }>(
+      `INSERT INTO afiliado_codigos (afiliado_id, funil, idioma, slot, plataforma, codigo)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (afiliado_id, funil, idioma, slot, plataforma)
+       DO UPDATE SET codigo = EXCLUDED.codigo
+       RETURNING id`,
+      [afiliadoId, funil, idioma, slot, plataforma, codigo],
+    );
+    return { ok: true, id: Number(r[0]?.id) };
+  } catch (erro) {
+    if (/afiliado_codigos_dono/i.test(erro instanceof Error ? erro.message : "")) {
+      return { ok: false, motivo: "em_uso" };
+    }
+    throw erro;
+  }
 }
 
 export async function apagarCodigo(afiliadoId: number, id: number): Promise<boolean> {

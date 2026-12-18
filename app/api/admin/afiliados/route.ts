@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { salvarAfiliado, removerAfiliado } from "@/lib/afiliado-identidade";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { idValido } from "@/lib/id";
 import { garantirSchema } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
@@ -36,17 +37,21 @@ export async function POST(req: Request) {
   try {
     await garantirSchema();
     if (b.remover) {
-      await removerAfiliado(Number(b.id));
+      const alvo = idValido(b.id);
+      if (!alvo) return NextResponse.json({ ok: false, motivo: "id" }, { status: 400 });
+      await removerAfiliado(alvo);
       return NextResponse.json({ ok: true });
     }
 
     // Ativar/desativar não mexe no cadastro: é o interruptor do acesso.
     if (typeof b.ativo === "boolean" && b.id && !b.email) {
-      await sql(`UPDATE afiliados SET ativo = $2 WHERE id = $1`, [Number(b.id), b.ativo]);
+      const alvo = idValido(b.id);
+      if (!alvo) return NextResponse.json({ ok: false, motivo: "id" }, { status: 400 });
+      await sql(`UPDATE afiliados SET ativo = $2 WHERE id = $1`, [alvo, b.ativo]);
       await sql(
         `UPDATE usuarios SET ativo = $2
           WHERE id = (SELECT usuario_id FROM afiliados WHERE id = $1)`,
-        [Number(b.id), b.ativo],
+        [alvo, b.ativo],
       );
       return NextResponse.json({ ok: true });
     }
@@ -63,6 +68,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, id: r.id });
   } catch (erro) {
     const msg = erro instanceof Error ? erro.message : "";
+    if (msg === "id") return NextResponse.json({ ok: false, motivo: "id" }, { status: 400 });
     if (/duplicate|unique/i.test(msg)) return NextResponse.json({ ok: false, motivo: "duplicado" }, { status: 409 });
     return NextResponse.json({ ok: false, motivo: "banco" }, { status: 500 });
   }

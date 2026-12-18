@@ -1,0 +1,33 @@
+import { AfiliadoLinks, TesteCheckout } from "@/components/AfiliadoDominios";
+import { sessaoAfiliado } from "@/lib/auth";
+import { checkoutsDoAfiliado } from "@/lib/afiliado-checkouts";
+import { garantirSchema } from "@/lib/schema";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export default async function AfiliadoLinksPage() {
+  const s = await sessaoAfiliado();
+  if (!s) return null;
+  await garantirSchema();
+
+  const { checkouts, funis } = await checkoutsDoAfiliado(s.afiliadoId, s.codigoDivulgacao);
+
+  return (
+    <>
+      <div className="titulo-pagina">
+        <div>
+          <h1>Links</h1>
+          <div className="sub">Um link por produto, já com o seu código</div>
+        </div>
+      </div>
+
+      <AfiliadoLinks codigo={s.codigoDivulgacao} checkouts={checkouts} funisLiberados={funis.length} />
+
+      <TesteCheckout
+        funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url }))}
+        codigo={s.codigoDivulgacao}
+      />
+    </>
+  );
+}

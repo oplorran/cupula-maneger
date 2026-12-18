@@ -1,93 +1,78 @@
-import { AfiliadoDominios, AfiliadoLinks, TesteCheckout } from "@/components/AfiliadoDominios";
-import { linkDoProduto } from "@/lib/link-produto";
+import { Desempenho } from "@/components/Desempenho";
 import { sessaoAfiliado } from "@/lib/auth";
-import { funisDoAfiliado, linkDeEntrada } from "@/lib/afiliado-funis";
-import { listarCheckoutLinks } from "@/lib/checkout-mapa";
-import { decifrar } from "@/lib/cripto";
-import { sql } from "@/lib/db";
+import { checkoutsDoAfiliado } from "@/lib/afiliado-checkouts";
+import { desempenhoDoAfiliado } from "@/lib/afiliado-desempenho";
 import { garantirSchema } from "@/lib/schema";
-import { plataformaDoLink } from "@/lib/plataforma";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/**
+ * Início do afiliado: resultado primeiro, caminhos depois.
+ *
+ * A ordem importa. Quem entra no painel quer saber se está vendendo; a resposta
+ * vem antes de qualquer link, e o link sem código já aparece marcado como
+ * bloqueado porque o checkout recusa a venda nesse estado.
+ */
 export default async function AfiliadoHome() {
   const s = await sessaoAfiliado();
   if (!s) return null;
   await garantirSchema();
-  const afiliadoId = s.afiliadoId;
 
-  const funis = await funisDoAfiliado(afiliadoId);
-  const liberados = new Set(funis.map((f) => f.id));
+  const desempenho = await desempenhoDoAfiliado(s.afiliadoId, 30);
+  const { checkouts, funis } = await checkoutsDoAfiliado(s.afiliadoId, s.codigoDivulgacao);
 
-  const rows = await sql<{
-    id: number; host: string; funil: string; status: string; cupula_id: string | null;
-    nameservers: string | null; dns: string | null; pixel_id: string | null; pixel_token: string | null;
-    tiktok_pixel_id: string | null;
-  }>(
-    `SELECT id, host, funil, status, cupula_id, nameservers, dns, pixel_id, pixel_token, tiktok_pixel_id
-       FROM afiliado_dominios WHERE afiliado_id = $1 ORDER BY id`,
-    [afiliadoId],
-  );
-
-  // O código é do produto: aqui ele é juntado ao checkout para o afiliado
-  // receber o link já pronto, sem precisar cruzar duas telas.
-  const codigos = await sql<{ funil: string; idioma: string; slot: string; codigo: string }>(
-    `SELECT funil, idioma, slot, codigo FROM afiliado_codigos WHERE afiliado_id = $1 AND slot <> ''`,
-    [afiliadoId],
-  );
-  const mapaCodigo = new Map(codigos.map((c) => [`${c.funil}|${c.idioma}|${c.slot}`, c.codigo]));
-
-  const checkouts = (await listarCheckoutLinks())
-    .filter((c) => liberados.has(c.funil))
-    .map((c) => {
-      const funil = funis.find((f) => f.id === c.funil);
-      const codigo = mapaCodigo.get(`${c.funil}|${c.idioma}|${c.produto}`) || "";
-      return {
-        funil: c.funil,
-        funilNome: funil?.nome || c.funil,
-        idioma: c.idioma,
-        produto: c.produto,
-        plataforma: plataformaDoLink(c.link),
-        parametro: c.parametro,
-        codigo,
-        link: linkDoProduto(
-          funil?.base_url || "",
-          { idioma: c.idioma, slot: c.produto, plataforma: plataformaDoLink(c.link), link: c.link },
-          codigo,
-        ),
-        entrada: funil ? linkDeEntrada(funil.base_url, c.idioma, s.codigoDivulgacao) : "",
-      };
-    });
+  const semCodigo = checkouts.filter((c) => !c.codigo).length;
+  const prontos = checkouts.length - semCodigo;
 
   return (
     <>
       <div className="titulo-pagina">
         <div>
-          <h1>Painel do afiliado</h1>
-          <div className="sub">Seus links prontos, domínios e pixels</div>
+          <h1>Início</h1>
+          <div className="sub">Seu resultado e o que precisa de atenção</div>
         </div>
       </div>
 
-      <AfiliadoLinks codigo={s.codigoDivulgacao} checkouts={checkouts} funisLiberados={funis.length} />
+      <Desempenho dados={desempenho} />
 
-      <AfiliadoDominios
-        dominios={rows.map((r) => ({
-          id: Number(r.id),
-          host: r.host,
-          funil: r.funil,
-          status: r.status || "pendente",
-          cupulaId: r.cupula_id || "",
-          nameservers: String(r.nameservers || "").split(/\n+/).filter(Boolean),
-          dns: r.dns || "",
-          pixelId: r.pixel_id || "",
-          pixelTokenSalvo: Boolean(decifrar(r.pixel_token || "")),
-          tiktokId: r.tiktok_pixel_id || "",
-        }))}
-        funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url }))}
-      />
+      <div className="cartao">
+        <h2>Próximo passo</h2>
+        {funis.length === 0 ? (
+          <p className="dica" style={{ marginBottom: 0 }}>
+            Nenhum funil liberado para você ainda. O produtor precisa liberar o funil e cadastrar o código de
+            cada produto; até lá não há link para divulgar.
+          </p>
+        ) : prontos === 0 ? (
+          <>
+            <p className="dica">
+              Você tem {checkouts.length} produto{checkouts.length > 1 ? "s" : ""} liberado
+              {checkouts.length > 1 ? "s" : ""}, mas nenhum com código. Sem código o checkout recusa a venda —
+              peça os códigos ao produtor.
+            </p>
+            <Link className="btn ok" href="/afiliado/links">Ver links e códigos</Link>
+          </>
+        ) : (
+          <>
+            <p className="dica">
+              {semCodigo > 0
+                ? `${prontos} link${prontos > 1 ? "s" : ""} pronto${prontos > 1 ? "s" : ""} para divulgar. ${semCodigo} produto${semCodigo > 1 ? "s" : ""} ainda sem código.`
+                : `${prontos} link${prontos > 1 ? "s" : ""} pronto${prontos > 1 ? "s" : ""} para divulgar.`}
+            </p>
+            <Link className="btn ok" href="/afiliado/links">Copiar meu link</Link>
+          </>
+        )}
+      </div>
 
-      <TesteCheckout funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url }))} codigo={s.codigoDivulgacao} />
+      <div className="cartao">
+        <h2>Antes de investir em tráfego</h2>
+        <p className="dica" style={{ marginBottom: 0 }}>
+          Use um domínio próprio em <Link href="/afiliado/dominios">Domínios</Link> e rode o teste de checkout
+          no fim daquela tela: ele confirma, no seu domínio, que a venda entra creditada para você. Link testado
+          no domínio do produtor pode se comportar diferente.
+        </p>
+      </div>
     </>
   );
 }

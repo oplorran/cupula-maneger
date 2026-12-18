@@ -2,10 +2,12 @@ import { createHash } from "crypto";
 import { isIPv6 } from "net";
 import { sql } from "./db";
 import { garantirSchema } from "./schema";
+import { decidirFontePixel } from "./pixel-regra";
 import {
   hostDaRequisicao,
   hostDaUrl,
   hostEhAfiliado,
+  hostDoCodigo,
   pixelDoHost,
   pixelDoProdutor,
   funilDoHost,
@@ -130,18 +132,29 @@ function achatarCapi(bruto: Record<string, unknown>): Record<string, unknown> {
 
 async function escolherPixels(funil: string, url: string, host: string, opcoes: Opcoes): Promise<Pixel[]> {
   const h = host || hostDaUrl(url);
-  if (h) {
-    const doHost = await pixelDoHost(h).catch(() => null);
-    if (doHost) return [doHost];
-    if (await hostEhAfiliado(h).catch(() => false)) return []; // dominio de afiliado sem token: nao cai no produtor
-  }
   const lingua = (opcoes.language || "en").toLowerCase();
   const pixels: Pixel[] = [];
   if (opcoes.pixelIds?.length && opcoes.accessToken) {
     pixels.push(...opcoes.pixelIds.map((id) => ({ id, token: opcoes.accessToken as string, name: `Custom Pixel ${id}` })));
   }
+
+  // O pixel segue o dominio. Se o dominio for de afiliado e estiver sem token,
+  // herda o do produtor: antes o evento nao saia para ninguem, em silencio.
+  let doHost: Pixel | null = null;
+  let hostDeAfiliado = false;
+  if (h) {
+    doHost = await pixelDoHost(h).catch(() => null);
+    if (!doHost) hostDeAfiliado = await hostEhAfiliado(h).catch(() => false);
+  }
   const produtor = funil ? await pixelDoProdutor(funil, lingua).catch(() => null) : null;
-  if (produtor && !pixels.some((p) => p.id === produtor.id)) pixels.push(produtor);
+  const fonte = decidirFontePixel({
+    temPixelDoDominio: Boolean(doHost),
+    dominioEhDeAfiliado: hostDeAfiliado,
+    temPixelDoProdutor: Boolean(produtor),
+  });
+  if (fonte === "dominio" && doHost && !pixels.some((p) => p.id === doHost.id)) pixels.push(doHost);
+  if (fonte === "produtor" && produtor && !pixels.some((p) => p.id === produtor.id)) pixels.push(produtor);
+
   for (const extra of opcoes.extraPixels || []) {
     if (extra.id && extra.token && !pixels.some((p) => p.id === extra.id)) pixels.push(extra);
   }
@@ -210,6 +223,9 @@ async function enviar(
     try {
       const response = await fetch(url, {
         method: "POST",
+        // Prazo curto: a Meta às vezes não responde e a fila de retentativa já
+        // cobre o reenvio. Sem prazo, o webhook ficava pendurado na venda.
+        signal: AbortSignal.timeout(10_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
@@ -247,12 +263,14 @@ async function registrarLog(entrada: {
   ip: string | null;
   email: string | null;
   erro: string;
+  /** Pedido da venda, quando o evento vem do webhook. Amarra o log ao histórico. */
+  pedido?: string | null;
 }) {
   await sql(
     `INSERT INTO capi_event_logs
       (event_name, event_id, content_name, funnel, funnel_language, audiencia, event_source_url,
-       pixel_id, pixel_name, fb_success, fb_events_received, valor, moeda, fbc, fbp, ip_address, email, erro)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+       pixel_id, pixel_name, fb_success, fb_events_received, valor, moeda, fbc, fbp, ip_address, email, erro, pedido)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
     [
       entrada.eventName, entrada.eventId, entrada.contentName || null, entrada.funnel || null,
       entrada.funnelLanguage || "en", entrada.audiencia || null, entrada.eventSourceUrl || null,
@@ -260,14 +278,24 @@ async function registrarLog(entrada: {
       entrada.principal ? String(entrada.principal.name || "") : null,
       entrada.ok, entrada.recebidos, entrada.valor, entrada.moeda,
       entrada.fbc, entrada.fbp, entrada.ip, entrada.email, entrada.erro || null,
+      entrada.pedido || null,
     ],
-  ).catch(() => {});
+  ).catch((e) => {
+    // A trilha é auditoria, não caminho crítico: não derruba o envio, mas
+    // precisa deixar rastro — antes falhava calada justamente quando o banco
+    // estava com problema.
+    console.error(
+      `[capi] log não gravado (${entrada.eventName} ${entrada.eventId}):`,
+      (e as Error).message,
+    );
+  });
 }
 
 function deveRetentar(results: Array<Record<string, unknown>>): boolean {
   return results.some((r) => {
     if (r.success) return false;
-    if (r.error === "token ausente") return false;
+    // "token ausente" também entra na fila: é falha de entrega, não sucesso.
+    // Antes ficava fora e o evento morria sem reenvio e sem rastro.
     const s = Number(r.httpStatus || 0);
     return s === 0 || s >= 500 || s === 429;
   });
@@ -280,7 +308,10 @@ async function enfileirarRetentativa(payload: Record<string, unknown>, host: str
     `INSERT INTO capi_retentativas (event_name, event_id, payload, host, ultimo_erro)
      VALUES ($1, $2, $3::jsonb, $4, $5)`,
     [eventName, eventId, JSON.stringify(payload), host || null, erro.slice(0, 500)],
-  ).catch(() => {});
+  ).catch((e) => {
+    // Sem esta linha, uma falha ao enfileirar descartava o evento em silêncio.
+    console.error(`[capi] retentativa não enfileirada (${eventName} ${eventId}):`, (e as Error).message);
+  });
 }
 
 async function marcarResultado(retentativaId: number, ok: boolean, erro: string) {
@@ -318,7 +349,10 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
   const eventSourceUrl = texto(body.eventSourceUrl || body.event_source_url) || null;
   const funnelLanguage = texto(body.funnelLanguage || body.funnel_language || "en").toLowerCase();
   const hostReq = hostDaRequisicao(req);
-  const funnel = (funilForcado || texto(body.funnel || body.funil) || (await funilDoHost(hostReq))).toLowerCase();
+  const funnel = await funilDoEvento(
+    funilForcado || texto(body.funnel || body.funil) || "",
+    hostReq,
+  );
   const headers = req.headers;
   const serverIp = (headers.get("x-forwarded-for") || "").split(",")[0].trim() || headers.get("cf-connecting-ip") || "";
   const clientIp = texto(body.clientIp);
@@ -416,6 +450,23 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
   });
 }
 
+/**
+ * Funil confiável para resolver pixel e montar a fila.
+ *
+ * O webhook não traz URL e `metadata.utm_campaign` quase nunca é o slug do
+ * funil: cai no literal "perfectpay", que não existe em `pixel_produtor` e
+ * zera a resolução. O host (do metadata ou do código do afiliado) é a fonte
+ * que realmente aponta para um funil cadastrado, então ele manda.
+ */
+export async function funilDoEvento(funil: string, host: string): Promise<string> {
+  const informado = String(funil || "").trim().toLowerCase();
+  if (host) {
+    const doHost = await funilDoHost(host).catch(() => "");
+    if (doHost) return doHost;
+  }
+  return informado;
+}
+
 /** CS-002: compra aprovada no webhook dispara Purchase na CAPI. */
 export async function compraNoCapi(entrada: {
   email: string;
@@ -432,10 +483,17 @@ export async function compraNoCapi(entrada: {
   url?: string | null;
   afiliado: boolean;
   codigo?: string | null;
+  clientIp?: string | null;
 }) {
   const lingua = (entrada.idioma || "en").toLowerCase();
-  const host = hostDaUrl(entrada.url || "");
-  const pixels = await escolherPixels(entrada.funil, entrada.url || "", host, { language: lingua });
+  // O pixel segue o dominio. Se o webhook nao trouxe URL, tenta o dominio do
+  // afiliado dono do codigo: sem isso a venda dele caia no pixel do produtor.
+  let host = hostDaUrl(entrada.url || "");
+  if (!host && entrada.codigo) {
+    host = (await hostDoCodigo(entrada.codigo).catch(() => "")) || "";
+  }
+  const funil = await funilDoEvento(entrada.funil, host);
+  const pixels = await escolherPixels(funil, entrada.url || "", host, { language: lingua });
   const partes = (entrada.nome || "").trim().split(/\s+/).filter(Boolean);
   const { results, eventId } = await enviar(
     "Purchase",
@@ -447,6 +505,9 @@ export async function compraNoCapi(entrada: {
       fbc: entrada.fbc,
       fbp: entrada.fbp,
       externalId: entrada.pedido,
+      // IP de quem comprou (não o do webhook): é sinal de correspondência da
+      // Meta. O corpo traz client_ip, que o header do proxy não tem.
+      clientIp: entrada.clientIp || undefined,
     },
     {
       value: entrada.valor,
@@ -466,11 +527,16 @@ export async function compraNoCapi(entrada: {
     0,
   );
   const principal = results[0];
+  // Mesmo motivo do tratarCapi: lista de pixels vazia não pode descartar a
+  // venda. `results` vazio + `pixels.length` barrava o enfileiramento e o
+  // Purchase de uma venda aprovada sumia sem fila e sem erro.
+  const semPixel = pixels.length === 0;
+  const motivo = JSON.stringify(principal?.error || (semPixel ? "sem pixel" : ""));
   await registrarLog({
     eventName: "Purchase",
     eventId,
     contentName: entrada.produto,
-    funnel: entrada.funil || "",
+    funnel: funil,
     funnelLanguage: lingua,
     audiencia: entrada.afiliado ? "afiliado" : "direto",
     eventSourceUrl: entrada.url || "",
@@ -483,9 +549,10 @@ export async function compraNoCapi(entrada: {
     fbp: entrada.fbp || null,
     ip: null,
     email: entrada.email,
-    erro: ok ? "" : JSON.stringify(principal?.error || "").slice(0, 500),
+    erro: ok ? "" : motivo.slice(0, 500),
+    pedido: entrada.pedido,
   });
-  if (pixels.length && !ok && deveRetentar(results)) {
+  if (!ok && (semPixel || deveRetentar(results))) {
     await enfileirarRetentativa(
       {
         eventName: "Purchase",
@@ -504,10 +571,12 @@ export async function compraNoCapi(entrada: {
         contentType: "product",
         eventSourceUrl: entrada.url || null,
         funnelLanguage: lingua,
-        funnel: entrada.funil,
+        funnel: funil,
+        // Sem isto, o reprocessamento perdia o vinculo com a venda no histórico.
+        pedido: entrada.pedido,
       },
       host,
-      JSON.stringify(principal?.error || ""),
+      motivo,
     );
   }
   return { ok, eventId, results };
@@ -566,33 +635,58 @@ export async function processarRetentativas(limite = 20) {
       { language: lingua },
       pixels,
     );
-    const ok = results.some((x) => x.success);
-    const principal = results[0];
-    if (ok) enviados++;
-    else falhas++;
-    await registrarLog({
-      eventName,
-      eventId: idFinal,
-      contentName: texto(p.contentName),
-      funnel,
-      funnelLanguage: lingua,
-      audiencia: "",
-      eventSourceUrl: url || "",
-      principal,
-      ok,
-      recebidos: results.reduce(
-        (s, x) => s + Number((x.result as { events_received?: number } | undefined)?.events_received || (x.success ? 1 : 0)),
-        0,
-      ),
-      valor: p.value === undefined || p.value === null || p.value === "" ? null : Number(p.value) || null,
-      moeda: texto(p.currency) || null,
-      fbc: texto(p.fbc) || null,
-      fbp: texto(p.fbp) || null,
-      ip: null,
-      email: texto(p.email) || null,
-      erro: ok ? "" : JSON.stringify(principal?.error || "").slice(0, 500),
-    });
+  // Sem pixel nenhum o evento não sai: enfileirar é o único jeito de não
+  // perder a venda em silêncio. `results` vazio fazia `deveRetentar` responder
+  // false e a condição `pixels.length` barrava — o Purchase evaporava: venda
+  // gravada, nenhum log, nada na fila. Acontecia sempre que o funil derivado
+  // não casava com `pixel_produtor` (webhook sem URL cai em "perfectpay").
+  const semPixel = pixels.length === 0;
+  const ok = results.some((x) => x.success);
+  const principal = results[0];
+  const motivo = JSON.stringify(principal?.error || (semPixel ? "sem pixel" : ""));
+  if (ok) enviados++;
+  else falhas++;
+  await registrarLog({
+    eventName,
+    eventId: idFinal,
+    contentName: texto(p.contentName),
+    funnel,
+    funnelLanguage: lingua,
+    audiencia: "",
+    eventSourceUrl: url || "",
+    principal,
+    ok,
+    recebidos: results.reduce(
+      (s, x) => s + Number((x.result as { events_received?: number } | undefined)?.events_received || (x.success ? 1 : 0)),
+      0,
+    ),
+    valor: p.value === undefined || p.value === null || p.value === "" ? null : Number(p.value) || null,
+    moeda: texto(p.currency) || null,
+    fbc: texto(p.fbc) || null,
+    fbp: texto(p.fbp) || null,
+    ip: null,
+    email: texto(p.email) || null,
+    erro: ok ? "" : motivo.slice(0, 500),
+    pedido: texto(p.pedido) || texto(p.externalId) || null,
+  });
+  if (!ok && (semPixel || deveRetentar(results))) {
+    // Reprocessamento ainda sem pixel: enfileirar criaria linha nova e a atual
+    // ficaria presa em "não resolvida" para sempre. Só adia a própria linha.
+    if (!semPixel) {
+      await enfileirarRetentativa(
+        { ...p, eventName, eventId: idFinal, funnelLanguage: lingua },
+        r.host || "",
+        motivo,
+      );
+    }
+    // Sem isso a linha nunca resolveria e a fila releeria para sempre: adia a
+    // própria com espera curta até haver pixel (marcarResultado false queimaria
+    // uma tentativa e o evento sumiria no teto de 5).
+    await marcarResultado(r.id, false, motivo);
+  } else {
     await marcarResultado(r.id, ok, JSON.stringify(principal?.error || ""));
   }
+  }
+
   return { processadas: rows.length, enviados, falhas };
 }

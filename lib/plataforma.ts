@@ -57,11 +57,14 @@ export function aplicarCodigo(url: string, codigo: string, deUpsell = false): st
     const src = u.searchParams.get("src") || "";
     const srcEhCodigo = RE_CODIGO_PP.test(src);
     const ref = u.searchParams.get("ref") || "";
-    if (ref && ref !== cod && srcEhCodigo) return u.toString();
+    // Upsell primeiro: a guarda "já tem código" abaixo devolvia a URL intacta e
+    // o código do upsell nunca era aplicado quando o link já vinha com ref/src
+    // de código (caso do checkout base que já tem o `ref` do produtor).
     if (deUpsell && srcEhCodigo) {
       u.searchParams.set("ref", cod);
       return u.toString();
     }
+    if (ref && ref !== cod && srcEhCodigo) return u.toString();
     u.searchParams.set("ref", cod);
     u.searchParams.set("src", cod);
     return u.toString();

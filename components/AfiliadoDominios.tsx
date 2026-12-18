@@ -18,11 +18,19 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
   async function chamar(payload: Record<string, unknown>, sucesso = "") {
     setErro("");
     setMsg("");
-    const r = await fetch("/api/afiliado/dominios", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    // Sem `try/catch`, rede caída gerava promise rejeitada e a tela ficava
+    // muda — o afiliado clicava e nada acontecia.
+    let r: Response;
+    try {
+      r = await fetch("/api/afiliado/dominios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      setErro("Sem conexão com o servidor. Verifique a rede e tente de novo.");
+      return;
+    }
     const d = await r.json().catch(() => ({}));
     if (!r.ok || d.ok === false) {
       const motivos: Record<string, string> = {
@@ -31,6 +39,7 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
         em_uso: "Este domínio já está cadastrado.",
         cupula: "O painel da Cúpula não respondeu. Tente de novo.",
         pixel: "Pixel deve ter de 10 a 20 dígitos.",
+        token: "Informe o token da Meta (CAPI) deste domínio.",
         banco: "Falha no banco.",
       };
       setErro(motivos[String(d.motivo || "")] || "Não foi possível concluir.");
@@ -44,13 +53,16 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
   return (
     <div className="cartao">
       <h2>Cadastrar domínio</h2>
-      {erro && <div className="alerta erro">{erro}</div>}
-      {msg && <div className="alerta ok">{msg}</div>}
+      {erro && <div className="alerta erro" role="alert">{erro}</div>}
+      {msg && <div className="alerta ok" role="status">{msg}</div>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
-          chamar({ host: f.get("host"), funil: f.get("funil") }, "Domínio cadastrado. Apontado via Cúpula.");
+          chamar(
+            { host: f.get("host"), funil: f.get("funil"), pixelId: f.get("pixelId"), pixelToken: f.get("pixelToken") },
+            "Domínio cadastrado. Apontado via Cúpula.",
+          );
           e.currentTarget.reset();
         }}
       >
@@ -65,27 +77,40 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
             </select>
           </label>
         </div>
-        <div style={{ marginTop: 12 }}>
+        {/* Pixel e token no cadastro: dominio sem par nao envia evento e o
+            problema so aparece quando a venda nao e creditada. */}
+        <div className="form-linha">
+          <label className="campo">Pixel da Meta
+            <input name="pixelId" required inputMode="numeric" pattern="\d{10,20}" placeholder="123456789012345" />
+          </label>
+          <label className="campo" style={{ flex: 2 }}>Token da Meta (CAPI)
+            <input name="pixelToken" required placeholder="EAAG..." />
+          </label>
+        </div>
+        <div className="esp-topo">
           <button className="btn ok" type="submit">Cadastrar domínio</button>
         </div>
       </form>
 
-      <div className="tabela-wrap" style={{ marginTop: 18 }}>
+      <div className="tabela-wrap esp-topo-largo">
         <table className="tabela">
           <thead>
             <tr><th>Domínio</th><th>Funil</th><th>Status</th><th>Nameservers</th><th>Pixel / Token</th><th>Ações</th></tr>
           </thead>
           <tbody>
             {dominios.length === 0 ? (
-              <tr><td colSpan={6} style={{ color: "var(--mudo)" }}>Você ainda não cadastrou domínios.</td></tr>
+              <tr><td colSpan={6} className="vazio">Você ainda não cadastrou domínios.</td></tr>
             ) : dominios.map((d) => (
               <tr key={d.host}>
                 <td className="mono">{d.host}</td>
-                <td className="mono">{d.funil}</td>
+                <td>{d.funil || <span className="vazio">funil apagado</span>}</td>
                 <td><span className={d.status === "ativo" ? "selo ok" : "selo aviso"}>{d.status}</span></td>
                 <td className="mono" style={{ maxWidth: 220 }}>{d.nameservers.join(", ") || "-"}</td>
                 <td className="mono">
                   {d.pixelId || "-"} {d.pixelTokenSalvo ? <span className="selo ok">token</span> : <span className="selo aviso">sem token</span>}
+                  {!d.pixelTokenSalvo && (
+                    <div className="dica">Sem token, os eventos deste domínio caem no pixel do produtor.</div>
+                  )}
                 </td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   <button className="btn pequeno" onClick={() => chamar({ host: d.host, verificar: true }, "Status conferido.")}>Verificar</button>{" "}
@@ -106,7 +131,7 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
       </div>
 
       {alvoPixels && (
-        <div style={{ marginTop: 16, padding: 16, border: "1px solid var(--borda)", borderRadius: 10 }}>
+        <div className="painel-inline">
           <h2>Pixel e Token de {alvoPixels.host}</h2>
           <form
             onSubmit={(e) => {
@@ -123,7 +148,7 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
                 <input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
               </label>
             </div>
-            <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+            <div className="acoes">
               <button className="btn ok" type="submit">Salvar</button>
               <button className="btn" type="button" onClick={() => setAlvoPixels(null)}>Cancelar</button>
             </div>
@@ -180,11 +205,11 @@ export function AfiliadoLinks({
     <>
       <div className="cartao">
         <h2>Minha identificação</h2>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span className="mono" style={{ fontSize: 16, fontWeight: 700 }}>{codigo}</span>
+        <div className="linha" style={{ gap: 10 }}>
+          <span className="codigo-destaque">{codigo}</span>
           <button className="btn pequeno" onClick={() => copiar(codigo)}>{copiado === codigo ? "Copiado!" : "Copiar"}</button>
         </div>
-        <p style={{ color: "var(--mudo)", fontSize: 12.5, marginBottom: 0 }}>
+        <p className="vazio texto-sm" style={{ marginBottom: 0 }}>
           O código de comissão é <b>de cada produto</b>: ele já vem dentro do link abaixo. O que você divulga é o link do
           produto — não troque o código dele pelo de outro passo.
         </p>
@@ -213,15 +238,35 @@ export function AfiliadoLinks({
                         )}
                       </td>
                       <td className="mono quebra" style={{ maxWidth: 360 }}>
-                        {c.link || <span style={{ color: "var(--mudo)" }}>funil sem site</span>}
+                        {c.link || <span className="vazio">funil sem site</span>}
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>
+                        {/* Sem código o gateway devolve 409: o link existe mas não
+                            atribui a ninguém. Copiar mesmo assim mandava o
+                            afiliado divulgar um link que não paga. */}
                         {c.link ? (
                           <>
-                            <button className="btn pequeno" onClick={() => copiar(c.link)}>
+                            <button
+                              className="btn pequeno"
+                              onClick={() => copiar(c.link)}
+                              disabled={!c.codigo}
+                              title={c.codigo ? "Copiar link" : "Sem código neste produto: o checkout recusa a venda"}
+                            >
                               {copiado === c.link ? "Copiado!" : "Copiar link"}
                             </button>{" "}
-                            <a className="btn pequeno" href={c.link} target="_blank" rel="noreferrer">Abrir</a>
+                            <a
+                              className="btn pequeno"
+                              href={c.link}
+                              target="_blank"
+                              rel="noreferrer"
+                              // Abrir continua possível, mas sem código o
+                              // checkout devolve 409 — avisamos antes do clique
+                              // em vez de deixar o afiliado descobrir na tela
+                              // de erro do gateway.
+                              title={c.codigo ? "Abrir o checkout" : "Abre, mas o gateway recusa sem código (409)"}
+                            >
+                              Abrir
+                            </a>
                           </>
                         ) : null}
                       </td>
@@ -235,7 +280,7 @@ export function AfiliadoLinks({
       })}
 
       {funis.length === 0 && (
-        <div className="cartao" style={{ color: "var(--mudo)" }}>O administrador ainda não cadastrou produtos neste funil.</div>
+        <div className="cartao vazio">O administrador ainda não cadastrou produtos neste funil.</div>
       )}
     </>
   );
@@ -283,7 +328,7 @@ export function TesteCheckout({ funis, codigo }: { funis: Funil[]; codigo: strin
   return (
     <div className="cartao">
       <h2>Robô de teste rápido (CS-004)</h2>
-      <p style={{ color: "var(--mudo)", fontSize: 12.5, marginTop: 0 }}>
+      <p className="vazio texto-sm" style={{ marginTop: 0 }}>
         Confere o protocolo de integração com o seu código: o checkout do funil (funil/idioma/produto) e o pixel do
         seu domínio.
       </p>
@@ -303,12 +348,12 @@ export function TesteCheckout({ funis, codigo }: { funis: Funil[]; codigo: strin
           <input value={slot} onChange={(e) => setSlot(e.target.value)} />
         </label>
       </div>
-      <div style={{ marginTop: 12 }}>
+      <div className="esp-topo">
         <button className="btn ok" onClick={testar} disabled={carregando || !funil}>
           {carregando ? "Testando..." : "Rodar teste"}
         </button>
       </div>
-      {res && <pre className="mono" style={{ marginTop: 12, whiteSpace: "pre-wrap", background: "#f7fafb", padding: 12, borderRadius: 8 }}>{res}</pre>}
+      {res && <pre className="mono resultado-bruto esp-topo">{res}</pre>}
     </div>
   );
 }

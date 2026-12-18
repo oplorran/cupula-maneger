@@ -80,7 +80,7 @@ export default async function AdminHome() {
             </thead>
             <tbody>
               {ultimas.length === 0 ? (
-                <tr><td colSpan={6} style={{ color: "var(--mudo)" }}>Nenhuma venda recebida ainda.</td></tr>
+                <tr><td colSpan={6} className="vazio">Nenhuma venda recebida ainda.</td></tr>
               ) : ultimas.map((v) => (
                 <tr key={v.pedido}>
                   <td className="mono">{v.pedido}</td>
@@ -105,7 +105,7 @@ export default async function AdminHome() {
             </thead>
             <tbody>
               {eventos.length === 0 ? (
-                <tr><td colSpan={6} style={{ color: "var(--mudo)" }}>Nenhum evento enviado ainda.</td></tr>
+                <tr><td colSpan={6} className="vazio">Nenhum evento enviado ainda.</td></tr>
               ) : eventos.map((e, i) => (
                 <tr key={i}>
                   <td>{e.event_name}</td>

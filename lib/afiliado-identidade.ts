@@ -1,4 +1,4 @@
-import { sql } from "./db";
+import { sql, transaction } from "./db";
 import { garantirSchema } from "./schema";
 import { hashSenha } from "./senha";
 
@@ -58,10 +58,13 @@ export async function salvarAfiliado(entrada: {
   if (!email) return { ok: false, motivo: "dados" };
   if (!nome) return { ok: false, motivo: "dados" };
 
-  const porId = entrada.id ? await sql<{ id: number; usuario_id: number | null }>(
-    `SELECT id, usuario_id FROM afiliados WHERE id = $1 LIMIT 1`,
-    [Number(entrada.id)],
-  ) : [];
+  const idEntrada = Number(entrada.id);
+  const porId = Number.isInteger(idEntrada) && idEntrada > 0
+    ? await sql<{ id: number; usuario_id: number | null }>(
+        `SELECT id, usuario_id FROM afiliados WHERE id = $1 LIMIT 1`,
+        [idEntrada],
+      )
+    : [];
   const existente = porId[0]
     ? porId
     : await sql<{ id: number; usuario_id: number | null }>(
@@ -71,42 +74,69 @@ export async function salvarAfiliado(entrada: {
 
   // Editar o e-mail do afiliado é editar o e-mail do acesso: os dois são a mesma
   // pessoa. O conflito de e-mail já é barrado pelo UNIQUE e vira `duplicado`.
+  //
+  // Tudo numa transação: antes o `usuarios` era alterado primeiro e, se o
+  // `afiliados` estourasse o UNIQUE, o login ia para o e-mail novo e o cadastro
+  // ficava com o antigo — estado meio aplicado, sem como desfazer pela tela.
   let usuarioId = existente[0]?.usuario_id || 0;
-  if (usuarioId) {
-    await sql(
-      `UPDATE usuarios SET email = $2, ativo = true WHERE id = $1`,
-      [usuarioId, email],
-    );
-    if (senha) {
-      await sql(`UPDATE usuarios SET senha_hash = $2, nome = $3 WHERE id = $1`, [usuarioId, hashSenha(senha), nome]);
-    } else {
-      await sql(`UPDATE usuarios SET nome = $2 WHERE id = $1`, [usuarioId, nome]);
+  try {
+    await transaction(async (q) => {
+      if (usuarioId) {
+        await q(`UPDATE usuarios SET email = $2, ativo = true WHERE id = $1`, [usuarioId, email]);
+        if (senha) {
+          await q(`UPDATE usuarios SET senha_hash = $2, nome = $3 WHERE id = $1`, [
+            usuarioId,
+            hashSenha(senha),
+            nome,
+          ]);
+        } else {
+          await q(`UPDATE usuarios SET nome = $2 WHERE id = $1`, [usuarioId, nome]);
+        }
+      } else {
+        if (!senha) throw new Error("senha");
+        // O e-mail do admin não pode virar afiliado: sem o CASE, criar um
+        // afiliado com o e-mail do admin derrubava o próprio admin do painel.
+        const u = await q<{ id: number }>(
+          `INSERT INTO usuarios (email, senha_hash, papel, nome)
+           VALUES ($1,$2,'afiliado',$3)
+           ON CONFLICT (email) DO UPDATE SET
+             senha_hash = EXCLUDED.senha_hash,
+             nome = EXCLUDED.nome,
+             ativo = true,
+             papel = CASE WHEN usuarios.papel = 'admin' THEN 'admin' ELSE 'afiliado' END
+           RETURNING id`,
+          [email, hashSenha(senha), nome],
+        );
+        usuarioId = Number(u[0]?.id);
+        if (!usuarioId) throw new Error("banco");
+      }
+
+      const alvoId = existente[0]?.id;
+      if (alvoId) {
+        await q(
+          `UPDATE afiliados SET nome = $2, email = $3, usuario_id = $4, ativo = true WHERE id = $1`,
+          [alvoId, nome, email, usuarioId],
+        );
+      } else {
+        const novo = await q<{ id: number }>(
+          `INSERT INTO afiliados (nome, email, usuario_id, ativo) VALUES ($1,$2,$3,true) RETURNING id`,
+          [nome, email, usuarioId],
+        );
+        if (!novo[0]) throw new Error("banco");
+      }
+    });
+  } catch (erro) {
+    if (erro instanceof Error && (erro.message === "senha" || erro.message === "banco")) {
+      return { ok: false, motivo: erro.message };
     }
-  } else {
-    if (!senha) return { ok: false, motivo: "senha" };
-    const u = await sql<{ id: number }>(
-      `INSERT INTO usuarios (email, senha_hash, papel, nome)
-       VALUES ($1,$2,'afiliado',$3)
-       ON CONFLICT (email) DO UPDATE SET senha_hash = EXCLUDED.senha_hash, papel = 'afiliado',
-         nome = EXCLUDED.nome, ativo = true
-       RETURNING id`,
-      [email, hashSenha(senha), nome],
-    );
-    usuarioId = Number(u[0]?.id);
-    if (!usuarioId) return { ok: false, motivo: "banco" };
+    throw erro;
   }
 
-  const alvoId = existente[0]?.id;
-  const af = alvoId
-    ? await sql<{ id: number }>(
-        `UPDATE afiliados SET nome = $2, email = $3, usuario_id = $4, ativo = true WHERE id = $1 RETURNING id`,
-        [alvoId, nome, email, usuarioId],
-      )
-    : await sql<{ id: number }>(
-        `INSERT INTO afiliados (nome, email, usuario_id, ativo) VALUES ($1,$2,$3,true) RETURNING id`,
-        [nome, email, usuarioId],
-      );
-  const id = Number(af[0]?.id);
+  const id = Number(
+    (await sql<{ id: number }>(`SELECT id FROM afiliados WHERE usuario_id = $1 ORDER BY id LIMIT 1`, [
+      usuarioId,
+    ]))[0]?.id,
+  );
   if (!id) return { ok: false, motivo: "banco" };
 
   // Identidade interna para quem ainda não tem (cadastro novo ou legado).
@@ -121,15 +151,27 @@ export async function salvarAfiliado(entrada: {
 /** Remove o afiliado junto com o acesso e tudo que pende dele. */
 export async function removerAfiliado(id: number): Promise<void> {
   await garantirSchema();
-  const rows = await sql<{ usuario_id: number | null }>(
-    `SELECT usuario_id FROM afiliados WHERE id = $1 LIMIT 1`,
-    [Number(id) || 0],
-  );
-  await sql(`DELETE FROM afiliados WHERE id = $1`, [Number(id) || 0]);
-  const usuarioId = rows[0]?.usuario_id;
-  if (usuarioId) {
-    await sql(`DELETE FROM usuarios WHERE id = $1 AND papel = 'afiliado'`, [usuarioId]);
-  }
+  // `Number(x) || 0` engolia id inválido e o DELETE não achava ninguém, mas a
+  // resposta era sucesso. Aqui o id é obrigatório e a chamada falha alto.
+  const alvo = Number(id);
+  if (!Number.isInteger(alvo) || alvo <= 0) throw new Error("id");
+
+  // Numa transação: antes o `afiliados` era apagado e, se o `usuarios`
+  // falhasse, sobrava login sem cadastro — conta fantasma que ainda entrava.
+  await transaction(async (q) => {
+    const rows = await q<{ usuario_id: number | null }>(
+      `SELECT usuario_id FROM afiliados WHERE id = $1 LIMIT 1`,
+      [alvo],
+    );
+    if (!rows[0]) throw new Error("id");
+
+    await q(`DELETE FROM afiliados WHERE id = $1`, [alvo]);
+    const usuarioId = rows[0].usuario_id;
+    // `papel = 'afiliado'` protege o admin que também é afiliado.
+    if (usuarioId) {
+      await q(`DELETE FROM usuarios WHERE id = $1 AND papel = 'afiliado'`, [usuarioId]);
+    }
+  });
 }
 
 /**

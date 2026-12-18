@@ -56,11 +56,16 @@ async function lerSessao(papel: "admin" | "afiliado"): Promise<Sessao | null> {
     const id = jar.get(COOKIE[papel])?.value;
     if (!id || id.length < 20) return null;
     await garantirSchema();
+    // Para o afiliado a condição é ter cadastro de afiliado, não o papel: o
+    // admin que também é afiliado continua `admin` e ainda assim entra no
+    // painel de afiliado. O cookie é que separa as duas sessões.
     const rows = await sql<{ email: string; codigo: string | null; id: number; nome: string | null }>(
       `SELECT u.id, u.email, u.codigo, u.nome
          FROM sessoes s
          JOIN usuarios u ON u.id = s.usuario_id
-        WHERE s.id = $1 AND s.expira_em > now() AND u.ativo = true AND u.papel = $2
+        WHERE s.id = $1 AND s.expira_em > now() AND u.ativo = true
+          AND ($2 = 'admin'
+               OR EXISTS (SELECT 1 FROM afiliados a WHERE a.usuario_id = u.id))
         LIMIT 1`,
       [id, papel],
     );

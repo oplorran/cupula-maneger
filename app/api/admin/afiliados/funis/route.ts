@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sessaoAdmin } from "@/lib/auth";
 import { liberacoesDoAfiliado, liberarFunil } from "@/lib/afiliado-funis";
+import { idValido } from "@/lib/id";
 import { garantirSchema } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +15,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   if (!(await sessaoAdmin())) return NextResponse.json({ ok: false, motivo: "auth" }, { status: 401 });
-  const afiliadoId = Number(new URL(req.url).searchParams.get("afiliadoId") || 0);
+  const afiliadoId = idValido(new URL(req.url).searchParams.get("afiliadoId"));
   try {
     await garantirSchema();
-    if (!afiliadoId) return NextResponse.json({ ok: false, motivo: "afiliado" }, { status: 400 });
+    if (afiliadoId === null) return NextResponse.json({ ok: false, motivo: "afiliado" }, { status: 400 });
     return NextResponse.json({ ok: true, funis: await liberacoesDoAfiliado(afiliadoId) });
   } catch {
     return NextResponse.json({ ok: false, motivo: "banco" }, { status: 500 });
@@ -27,11 +28,12 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (!(await sessaoAdmin())) return NextResponse.json({ ok: false, motivo: "auth" }, { status: 401 });
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const afiliadoId = Number(b.afiliadoId || 0);
+  const afiliadoId = idValido(b.afiliadoId);
   const funil = String(b.funil || "");
   const liberado = b.liberado !== false;
   try {
     await garantirSchema();
+    if (afiliadoId === null) return NextResponse.json({ ok: false, motivo: "dados" }, { status: 400 });
     const ok = await liberarFunil(afiliadoId, funil, liberado);
     if (!ok) return NextResponse.json({ ok: false, motivo: "dados" }, { status: 400 });
     return NextResponse.json({ ok: true, funis: await liberacoesDoAfiliado(afiliadoId) });

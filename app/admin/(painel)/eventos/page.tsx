@@ -38,7 +38,7 @@ export default async function AdminEventosPage() {
             </thead>
             <tbody>
               {eventos.length === 0 ? (
-                <tr><td colSpan={9} style={{ color: "var(--mudo)" }}>Nenhum evento registrado ainda.</td></tr>
+                <tr><td colSpan={9} className="vazio">Nenhum evento registrado ainda.</td></tr>
               ) : eventos.map((e, i) => (
                 <tr key={i}>
                   <td>

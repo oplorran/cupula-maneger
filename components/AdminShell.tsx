@@ -25,19 +25,28 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="shell">
+      {/* `nav` + `aria-current`: sem isso o item ativo era só cor, invisível
+          para leitor de tela. Na tela estreita a barra rola na horizontal. */}
       <aside className="sidebar">
         <div className="marca">
           Cúpula Manager
           <small>Administração</small>
         </div>
-        {MENU.map((m) => {
-          const ativo = m.href === "/admin" ? caminho === "/admin" : caminho === m.href || caminho.startsWith(`${m.href}/`);
-          return (
-            <Link key={m.href} href={m.href} className={ativo ? "menu-item ativo" : "menu-item"}>
-              {m.label}
-            </Link>
-          );
-        })}
+        <nav aria-label="Menu principal" style={{ display: "contents" }}>
+          {MENU.map((m) => {
+            const ativo = m.href === "/admin" ? caminho === "/admin" : caminho === m.href || caminho.startsWith(`${m.href}/`);
+            return (
+              <Link
+                key={m.href}
+                href={m.href}
+                className={ativo ? "menu-item ativo" : "menu-item"}
+                aria-current={ativo ? "page" : undefined}
+              >
+                {m.label}
+              </Link>
+            );
+          })}
+        </nav>
         <div className="rodape">
           <button className="btn pequeno" style={{ width: "100%" }} onClick={sair}>
             Sair

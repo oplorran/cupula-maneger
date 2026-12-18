@@ -26,6 +26,7 @@ export function AfiliadoAtribuicao({
   const [msg, setMsg] = useState("");
   const [aberto, setAberto] = useState<string>("");
   const [rascunho, setRascunho] = useState<Record<string, string>>({});
+  const [enviando, setEnviando] = useState<string>("");
 
   const chave = (funil: string, p: Produto) => `${funil}|${p.idioma}|${p.slot}`;
   const valor = (funil: string, p: Produto) => rascunho[chave(funil, p)] ?? p.codigo;
@@ -33,28 +34,42 @@ export function AfiliadoAtribuicao({
   async function enviar(f: Funil, liberado: boolean) {
     setErro("");
     setMsg("");
-    const codigos = f.produtos
-      .map((p) => ({ idioma: p.idioma, slot: p.slot, codigo: valor(f.id, p) }))
-      .filter((c) => c.codigo !== "");
-    const r = await fetch("/api/admin/afiliados/atribuicao", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ afiliadoId, funil: f.id, liberado, codigos }),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.ok === false) {
-      const motivos: Record<string, string> = {
-        formato: `Formato do código não bate com a plataforma do checkout (${d.detalhe || ""}). Use PPA… na PerfectPay e o código da conta na Paggins.`,
-        em_uso: `O código ${d.detalhe || ""} já pertence a outro afiliado.`,
-        plataforma: `O checkout ${d.detalhe || ""} não aceita código de afiliado.`,
-        dados: "Dados incompletos.",
-      };
-      setErro(motivos[String(d.motivo || "")] || "Não foi possível salvar.");
-      return;
+    setEnviando(f.id);
+    // Sem filtro: o backend trata código vazio como "apagar". Filtrando aqui,
+    // limpar o campo não chegava ao banco e o código antigo continuava valendo.
+    const codigos = f.produtos.map((p) => ({ idioma: p.idioma, slot: p.slot, codigo: valor(f.id, p) }));
+    try {
+      const r = await fetch("/api/admin/afiliados/atribuicao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ afiliadoId, funil: f.id, liberado, codigos }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) {
+        const motivos: Record<string, string> = {
+          formato: `Formato do código não bate com a plataforma do checkout (${d.detalhe || ""}). Use PPA… na PerfectPay e o código da conta na Paggins.`,
+          em_uso: `O código ${d.detalhe || ""} já pertence a outro afiliado.`,
+          plataforma: `O checkout ${d.detalhe || ""} não aceita código de afiliado.`,
+          dados: "Dados incompletos.",
+        };
+        setErro(motivos[String(d.motivo || "")] || "Não foi possível salvar.");
+        return;
+      }
+      // O backend devolve `faltando`: salvar com buraco é permitido, mas o
+      // aviso precisa aparecer senão a pessoa acha que está tudo pronto.
+      const faltando = Number(d.faltando || 0);
+      if (liberado && faltando > 0) {
+        setMsg(`Funil "${f.nome}" atribuído, mas ${faltando} produto(s) seguem sem código: esses passos vendem como tráfego do produtor.`);
+      } else {
+        setMsg(liberado ? `Funil "${f.nome}" atribuído.` : `Funil "${f.nome}" revogado.`);
+      }
+      setRascunho({});
+      router.refresh();
+    } catch {
+      setErro("Sem conexão com o servidor.");
+    } finally {
+      setEnviando("");
     }
-    setMsg(liberado ? `Funil "${f.nome}" atribuído.` : `Funil "${f.nome}" revogado.`);
-    setRascunho({});
-    router.refresh();
   }
 
   if (!funis.length) {
@@ -73,35 +88,54 @@ export function AfiliadoAtribuicao({
         Abra o funil, informe o código de cada produto e salve. Liberar um funil <b>sem</b> o código do upsell faz a venda
         desse passo entrar como tráfego do produtor.
       </p>
-      {erro && <div className="alerta erro">{erro}</div>}
-      {msg && <div className="alerta ok">{msg}</div>}
+      {erro && <div className="alerta erro" role="alert">{erro}</div>}
+      {msg && <div className="alerta ok" role="status">{msg}</div>}
 
-      <div className="lista-limpa">
+      {/* `<ul>/<li>` de verdade: antes eram divs com classe de lista, sem papel
+          de lista para o leitor de tela. */}
+      <ul className="lista-limpa">
         {funis.map((f) => {
           const expandido = aberto === f.id;
           return (
-            <div key={f.id} style={{ borderBottom: "1px solid #eef1f4", padding: "10px 0" }}>
+            <li key={f.id}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                 <button className="btn pequeno" onClick={() => setAberto(expandido ? "" : f.id)}>
                   {expandido ? "Fechar" : "Abrir"}
                 </button>
                 <b>{f.nome}</b> <span className="mono">{f.id}</span>
-                {f.ativo ? <span className="selo">funil ativo</span> : <span className="selo erro">funil desligado</span>}
-                {f.liberado ? <span className="selo ok">atribuído</span> : <span className="selo">não atribuído</span>}
+                {f.ativo ? <span className="selo marca">funil ativo</span> : <span className="selo erro">funil desligado</span>}
+                {f.liberado ? <span className="selo ok">atribuído</span> : <span className="selo neutro">não atribuído</span>}
                 {f.liberado && f.faltando > 0 ? (
                   <span className="selo aviso">{f.faltando} produto(s) sem código</span>
                 ) : null}
                 <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
                   {f.liberado ? (
-                    <button className="btn pequeno perigo" onClick={() => enviar(f, false)}>Revogar</button>
+                    <button
+                      className="btn pequeno perigo"
+                      disabled={enviando === f.id}
+                      aria-busy={enviando === f.id}
+                      onClick={() => {
+                        // Revogar tira o link do afiliado do ar na hora. Sem
+                        // avisar, ele descobre pelo cliente reclamando.
+                        const comCodigo = f.produtos.filter((p) => p.codigo).length;
+                        const aviso = comCodigo
+                          ? `Revogar ${f.nome}? O link deste funil para de funcionar. Os ${comCodigo} código(s) já preenchidos continuam salvos e voltam se você atribuir de novo.`
+                          : `Revogar ${f.nome}? O link deste funil para de funcionar.`;
+                        if (confirm(aviso)) enviar(f, false);
+                      }}
+                    >
+                      Revogar
+                    </button>
                   ) : (
-                    <button className="btn pequeno ok" onClick={() => enviar(f, true)}>Atribuir</button>
+                    <button className="btn pequeno ok" onClick={() => enviar(f, true)} disabled={enviando === f.id} aria-busy={enviando === f.id}>
+                      Atribuir
+                    </button>
                   )}
                 </span>
               </div>
 
               {expandido ? (
-                <div style={{ marginTop: 12 }}>
+                <div className="esp-topo">
                   {f.produtos.length === 0 ? (
                     <p className="dica" style={{ margin: 0 }}>
                       Este funil não tem checkout cadastrado. Cadastre os produtos na tela <b>Funis → {f.nome}</b>.
@@ -128,14 +162,21 @@ export function AfiliadoAtribuicao({
                                     style={{ minWidth: 140 }}
                                     placeholder={p.plataforma === "paggins" ? "código da conta" : "PPA…"}
                                     value={valor(f.id, p)}
+                                    aria-label={`Código de ${p.idioma}/${p.slot}`}
+                                    // Vazio é permitido (apaga), mas avisa antes de
+                                    // salvar: o slot fica vendendo sem atribuição.
+                                    aria-invalid={!valor(f.id, p).trim()}
                                     onChange={(e) => setRascunho({ ...rascunho, [chave(f.id, p)]: e.target.value })}
                                   />
+                                  {!valor(f.id, p).trim() ? (
+                                    <span className="erro-campo" style={{ fontWeight: 500 }}>vazio</span>
+                                  ) : null}
                                 </td>
                                 <td>
                                   {link ? (
                                     <a className="btn pequeno" href={link} target="_blank" rel="noreferrer">Abrir</a>
                                   ) : (
-                                    <span style={{ color: "var(--mudo)", fontSize: 12 }}>sem site/base</span>
+                                    <span className="vazio texto-xs">sem site/base</span>
                                   )}
                                 </td>
                               </tr>
@@ -144,16 +185,18 @@ export function AfiliadoAtribuicao({
                         </tbody>
                       </table>
                       <div style={{ marginTop: 10 }}>
-                        <button className="btn ok" onClick={() => enviar(f, true)}>Salvar funil</button>
+                        <button className="btn ok" onClick={() => enviar(f, true)} disabled={enviando === f.id} aria-busy={enviando === f.id}>
+                          {enviando === f.id ? "Salvando…" : "Salvar funil"}
+                        </button>
                       </div>
                     </div>
                   )}
                 </div>
               ) : null}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </div>
   );
 }

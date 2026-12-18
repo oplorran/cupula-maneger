@@ -45,6 +45,21 @@ async function ligarAfiliadosUsuarios() {
 }
 
 async function criar() {
+  await sql(`SELECT pg_advisory_lock($1)`, [TRAVA_SCHEMA]);
+  try {
+    await sql("BEGIN");
+    await corpoDoSchema();
+    await sql("COMMIT");
+  } catch (erro) {
+    await sql("ROLLBACK").catch(() => {});
+    throw erro;
+  } finally {
+    await sql(`SELECT pg_advisory_unlock($1)`, [TRAVA_SCHEMA]).catch(() => {});
+  }
+  await semearDados();
+}
+
+async function corpoDoSchema() {
   await sql(`
     CREATE TABLE IF NOT EXISTS usuarios (
       id serial PRIMARY KEY,
@@ -92,6 +107,21 @@ async function criar() {
     );
     CREATE INDEX IF NOT EXISTS checkout_links_funil_idx ON checkout_links (funil);
 
+    -- Checkout órfão de funil apagado sumia do painel e seguia sendo servido
+    -- pelo gateway. NOT VALID porque já existe legado órfão: passa a valer para
+    -- tudo daqui para frente sem derrubar o boot por causa do que já estava lá.
+    ALTER TABLE checkout_links DROP CONSTRAINT IF EXISTS checkout_links_funil_fk;
+    DO $fk$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'checkout_links_funil_fk') THEN
+        ALTER TABLE checkout_links
+          ADD CONSTRAINT checkout_links_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE CASCADE NOT VALID;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM checkout_links c WHERE NOT EXISTS (SELECT 1 FROM funis f WHERE f.id = c.funil)) THEN
+        ALTER TABLE checkout_links VALIDATE CONSTRAINT checkout_links_funil_fk;
+      END IF;
+    END $fk$;
+
     -- O afiliado NAO tem codigo de plataforma no cadastro: a PerfectPay emite
     -- um codigo por produto e so credita o daquele produto, entao o codigo e do
     -- checkout (tabela afiliado_codigos) e nao da pessoa. A coluna codigo aqui
@@ -136,11 +166,36 @@ async function criar() {
       tiktok_pixel_id text,
       tiktok_token text,
       criado_em timestamptz NOT NULL DEFAULT now(),
-      atualizado_em timestamptz NOT NULL DEFAULT now(),
-      UNIQUE (host)
+      atualizado_em timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS afiliado_dominios_afiliado_idx ON afiliado_dominios (afiliado_id);
     CREATE INDEX IF NOT EXISTS afiliado_dominios_host_idx ON afiliado_dominios (lower(host));
+    -- A checagem no app é com host normalizado (minúsculo), mas o UNIQUE era
+    -- case-sensitive: Loja.x.com e loja.x.com passavam pela checagem e
+    -- gravavam duas linhas para o mesmo domínio.
+    CREATE UNIQUE INDEX IF NOT EXISTS afiliado_dominios_host_unico ON afiliado_dominios (lower(host));
+    -- Domínio do afiliado aponta para um funil. Sem FK, apagar o funil deixava
+    -- o domínio publicado servindo um funil que não existe mais, em silêncio.
+    -- SET NULL: o registro do domínio sobrevive para o afiliado reaproveitar.
+    -- Isso exige a coluna anulável (o funil pode sumir debaixo dela).
+    --
+    -- NOT VALID só na criação: a linha antiga não bloqueia a subida do
+    -- schema. Logo abaixo a constraint é validada, e a validação pula quando o
+    -- banco tem órfão legado (senão o boot falharia para sempre).
+    ALTER TABLE afiliado_dominios ALTER COLUMN funil DROP NOT NULL;
+    DO $fk$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'afiliado_dominios_funil_fk') THEN
+        ALTER TABLE afiliado_dominios
+          ADD CONSTRAINT afiliado_dominios_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE SET NULL NOT VALID;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 FROM afiliado_dominios d
+         WHERE d.funil IS NOT NULL AND NOT EXISTS (SELECT 1 FROM funis f WHERE f.id = d.funil)
+      ) THEN
+        ALTER TABLE afiliado_dominios VALIDATE CONSTRAINT afiliado_dominios_funil_fk;
+      END IF;
+    END $fk$;
 
     -- Código de afiliado POR PRODUTO.
     --
@@ -154,9 +209,9 @@ async function criar() {
     -- Paggins, que usa um código para a conta inteira). O codigo é único dentro
     -- da plataforma: o mesmo PPA não pertence a duas pessoas.
     -- O código se repete entre slots do MESMO afiliado (a Paggins usa um código
-    -- para a conta inteira, e o upsell dela é o mesmo do front). Por isso não há
-    -- índice único em (plataforma, codigo): a unicidade de dono é conferida no
-    -- app, que barra código já usado por OUTRO afiliado.
+    -- para a conta inteira, e o upsell dela é o mesmo do front). Por isso o
+    -- índice único de dono abaixo é parcial: um código por plataforma por
+    -- afiliado, independente de quantos slots o usem.
     CREATE TABLE IF NOT EXISTS afiliado_codigos (
       id serial PRIMARY KEY,
       afiliado_id integer NOT NULL REFERENCES afiliados(id) ON DELETE CASCADE,
@@ -170,6 +225,103 @@ async function criar() {
     );
     CREATE INDEX IF NOT EXISTS afiliado_codigos_afiliado_idx ON afiliado_codigos (afiliado_id);
     CREATE INDEX IF NOT EXISTS afiliado_codigos_codigo_idx ON afiliado_codigos (codigo);
+    -- Código de produto sem o funil existindo é código pendurado: o painel
+    -- mostra a linha e ela não casa com nenhum checkout.
+    ALTER TABLE afiliado_codigos DROP CONSTRAINT IF EXISTS afiliado_codigos_funil_fk;
+    DO $fk$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'afiliado_codigos_funil_fk') THEN
+        ALTER TABLE afiliado_codigos
+          ADD CONSTRAINT afiliado_codigos_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE CASCADE NOT VALID;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM afiliado_codigos c WHERE NOT EXISTS (SELECT 1 FROM funis f WHERE f.id = c.funil)) THEN
+        ALTER TABLE afiliado_codigos VALIDATE CONSTRAINT afiliado_codigos_funil_fk;
+      END IF;
+    END $fk$;
+
+    -- Dono do código, garantido pelo banco.
+    --
+    -- A unicidade de dono era conferida só no app, e em DOIS lugares com regras
+    -- diferentes. O código PODE repetir entre slots do mesmo afiliado (a
+    -- Paggins usa um código para a conta toda e o upsell dela repete o do
+    -- front), então não cabe índice único na própria tabela.
+    -- O registro abaixo tem uma linha por (plataforma, código) com o dono: a
+    -- chave primária é o que serializa duas gravações concorrentes.
+    CREATE TABLE IF NOT EXISTS afiliado_codigo_dono (
+      plataforma text NOT NULL,
+      codigo text NOT NULL,
+      afiliado_id integer NOT NULL REFERENCES afiliados(id) ON DELETE CASCADE,
+      PRIMARY KEY (plataforma, codigo)
+    );
+    CREATE INDEX IF NOT EXISTS afiliado_codigo_dono_afiliado_idx ON afiliado_codigo_dono (afiliado_id);
+
+    CREATE OR REPLACE FUNCTION afiliado_codigo_dono_marcar() RETURNS trigger AS $fn$
+    DECLARE
+      chave text;
+    BEGIN
+      chave := upper(NEW.codigo);
+      IF NEW.slot <> '' THEN
+        INSERT INTO afiliado_codigo_dono (plataforma, codigo, afiliado_id)
+        VALUES (NEW.plataforma, chave, NEW.afiliado_id)
+        ON CONFLICT (plataforma, codigo) DO UPDATE
+          SET afiliado_id = EXCLUDED.afiliado_id
+          WHERE afiliado_codigo_dono.afiliado_id = EXCLUDED.afiliado_id;
+        IF EXISTS (
+          SELECT 1 FROM afiliado_codigo_dono d
+           WHERE d.plataforma = NEW.plataforma AND d.codigo = chave
+             AND d.afiliado_id <> NEW.afiliado_id
+        ) THEN
+          RAISE EXCEPTION 'afiliado_codigos_dono: codigo % ja pertence a outro afiliado', NEW.codigo
+            USING ERRCODE = '23505';
+        END IF;
+      END IF;
+      RETURN NEW;
+    END;
+    $fn$ LANGUAGE plpgsql;
+
+    CREATE OR REPLACE FUNCTION afiliado_codigo_dono_soltar() RETURNS trigger AS $fn$
+    BEGIN
+      IF OLD.slot <> '' AND NOT EXISTS (
+        SELECT 1 FROM afiliado_codigos c
+         WHERE c.id <> OLD.id
+           AND c.afiliado_id = OLD.afiliado_id
+           AND c.plataforma = OLD.plataforma
+           AND upper(c.codigo) = upper(OLD.codigo)
+           AND c.slot <> ''
+      ) THEN
+        DELETE FROM afiliado_codigo_dono d
+         WHERE d.plataforma = OLD.plataforma AND d.codigo = upper(OLD.codigo)
+           AND d.afiliado_id = OLD.afiliado_id;
+      END IF;
+      RETURN OLD;
+    END;
+    $fn$ LANGUAGE plpgsql;
+
+    DROP TRIGGER IF EXISTS afiliado_codigos_dono_marca ON afiliado_codigos;
+    CREATE TRIGGER afiliado_codigos_dono_marca
+      BEFORE INSERT OR UPDATE OF codigo, plataforma, afiliado_id, slot ON afiliado_codigos
+      FOR EACH ROW EXECUTE FUNCTION afiliado_codigo_dono_marcar();
+
+    DROP TRIGGER IF EXISTS afiliado_codigos_dono_solta ON afiliado_codigos;
+    CREATE TRIGGER afiliado_codigos_dono_solta
+      AFTER DELETE ON afiliado_codigos
+      FOR EACH ROW EXECUTE FUNCTION afiliado_codigo_dono_soltar();
+
+    -- Troca de código também solta o antigo, senão o dono fica marcado para
+    -- sempre e a pessoa não consegue reusar o próprio código depois.
+    DROP TRIGGER IF EXISTS afiliado_codigos_dono_troca ON afiliado_codigos;
+    CREATE TRIGGER afiliado_codigos_dono_troca
+      AFTER UPDATE OF codigo, plataforma, slot ON afiliado_codigos
+      FOR EACH ROW
+      WHEN (OLD.slot <> '' AND (OLD.codigo <> NEW.codigo OR OLD.plataforma <> NEW.plataforma))
+      EXECUTE FUNCTION afiliado_codigo_dono_soltar();
+
+    -- Reedifica o registro com o que já existe. Idempotente: o ON CONFLICT
+    -- mantém o dono atual e só falha se houver código com dois donos.
+    INSERT INTO afiliado_codigo_dono (plataforma, codigo, afiliado_id)
+    SELECT DISTINCT plataforma, upper(codigo), afiliado_id
+      FROM afiliado_codigos WHERE slot <> ''
+    ON CONFLICT (plataforma, codigo) DO NOTHING;
 
     CREATE TABLE IF NOT EXISTS dominios_sistema (
       id serial PRIMARY KEY,
@@ -185,6 +337,22 @@ async function criar() {
       criado_em timestamptz NOT NULL DEFAULT now(),
       atualizado_em timestamptz NOT NULL DEFAULT now()
     );
+    -- Domínio do produtor também aponta para funil. SET NULL preserva o DNS
+    -- já publicado enquanto o admin reatribui, em vez de deixar órfão calado.
+    ALTER TABLE dominios_sistema DROP CONSTRAINT IF EXISTS dominios_sistema_funil_fk;
+    DO $fk$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'dominios_sistema_funil_fk') THEN
+        ALTER TABLE dominios_sistema
+          ADD CONSTRAINT dominios_sistema_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE SET NULL NOT VALID;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 FROM dominios_sistema d
+         WHERE d.funil IS NOT NULL AND NOT EXISTS (SELECT 1 FROM funis f WHERE f.id = d.funil)
+      ) THEN
+        ALTER TABLE dominios_sistema VALIDATE CONSTRAINT dominios_sistema_funil_fk;
+      END IF;
+    END $fk$;
 
     CREATE TABLE IF NOT EXISTS vendas (
       id serial PRIMARY KEY,
@@ -217,9 +385,17 @@ async function criar() {
       payload jsonb,
       headers jsonb,
       ip text,
+      assinatura text,
       criado_em timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS webhook_logs_criado_idx ON webhook_logs (criado_em DESC);
+    -- Coluna posterior a primeira versao; ADD COLUMN mantem a migracao idempotente.
+    ALTER TABLE webhook_logs ADD COLUMN IF NOT EXISTS assinatura text;
+    -- Assinatura HMAC do corpo identifica a reentrega exata. O índice é parcial
+    -- porque sem HMAC configurado a coluna é nula e todas as linhas ficariam em
+    -- conflito entre si (só o primeiro webhook seria registrado).
+    CREATE UNIQUE INDEX IF NOT EXISTS webhook_logs_assinatura_unica
+      ON webhook_logs (assinatura) WHERE assinatura IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS capi_event_logs (
       id serial PRIMARY KEY,
@@ -241,10 +417,15 @@ async function criar() {
       ip_address text,
       email text,
       erro text,
+      pedido text,
       criado_em timestamptz NOT NULL DEFAULT now()
     );
+    -- Coluna posterior a primeira versao: o log nasceu solto e so agora amarra
+    -- na venda. ADD COLUMN IF NOT EXISTS mantem a migracao idempotente.
+    ALTER TABLE capi_event_logs ADD COLUMN IF NOT EXISTS pedido text;
     CREATE INDEX IF NOT EXISTS capi_event_logs_criado_idx ON capi_event_logs (criado_em DESC);
     CREATE INDEX IF NOT EXISTS capi_event_logs_funnel_idx ON capi_event_logs (funnel, criado_em DESC);
+    CREATE INDEX IF NOT EXISTS capi_event_logs_pedido_idx ON capi_event_logs (pedido, criado_em DESC) WHERE pedido IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS capi_retentativas (
       id serial PRIMARY KEY,
@@ -310,8 +491,31 @@ async function criar() {
       atualizado_em timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY (funil, idioma)
     );
+    -- Pixel do produtor preso a um funil inexistente fica inalcançável pela
+    -- tela (a lista é por funil). CASCADE limpa junto.
+    ALTER TABLE pixel_produtor DROP CONSTRAINT IF EXISTS pixel_produtor_funil_fk;
+    DO $fk$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pixel_produtor_funil_fk') THEN
+        ALTER TABLE pixel_produtor
+          ADD CONSTRAINT pixel_produtor_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE CASCADE NOT VALID;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pixel_produtor p WHERE NOT EXISTS (SELECT 1 FROM funis f WHERE f.id = p.funil)) THEN
+        ALTER TABLE pixel_produtor VALIDATE CONSTRAINT pixel_produtor_funil_fk;
+      END IF;
+    END $fk$;
   `);
 
+  // Dados/migração ficam fora da transação de DDL: `migrarCodigosLegados` pode
+  // falhar sem derrubar o schema (o cadastro legado continua valendo), e a
+  // migração faz SELECT que não convém prender o lock por mais tempo.
+  await semearDados();
+}
+
+/**
+ * Semeadura e migração de dados. Roda depois do schema pronto e é idempotente.
+ */
+async function semearDados() {
   await semearAdmin();
   await ligarAfiliadosUsuarios();
 
@@ -336,6 +540,19 @@ async function criar() {
     console.error("[schema] migracao de codigos falhou:", (erro as Error).message);
   }
 }
+/**
+ * Aplica o schema uma vez por processo, com lock de sessão no banco.
+ *
+ * Antes: `garantirSchema()` rodava ~35 DDLs no primeiro request e, sem lock,
+ * duas instâncias subindo juntas executavam `ALTER TABLE` concorrente; as DDLs
+ * também não estavam em transação, então falha no meio deixava schema parcial
+ * que `CREATE TABLE IF NOT EXISTS` não conserta. O advisory lock serializa a
+ * subida, e a transação garante tudo ou nada.
+ *
+ * A chave é fixa — é um "nome" do lock, não um dado.
+ */
+const TRAVA_SCHEMA = 918_273_645;
+
 export function garantirSchema() {
   if (!pronto) {
     pronto = criar().catch((erro) => {

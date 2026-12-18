@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { idValido } from "@/lib/id";
 import {
   apagarCodigo,
   buracos,
@@ -19,6 +20,10 @@ export const dynamic = "force-dynamic";
  * PerfectPay emite um código por produto e o upsell servido com o código do
  * front vira tráfego do produtor, calado. Aqui o código é por (funil, idioma,
  * slot) e o que falta aparece em `buracos`.
+ *
+ * ATENÇÃO: hoje nenhuma tela consome esta rota — o painel grava pelo
+ * `afiliados/atribuicao`. Ela fica como API para quem chama de fora; se um dia
+ * for removida, tirar as quatro funções de `afiliado-codigos` junto.
  */
 
 async function afiliadoDoId(id: number) {
@@ -39,7 +44,8 @@ async function montar(afiliadoId: number) {
 
 export async function GET(req: Request) {
   if (!(await sessaoAdmin())) return NextResponse.json({ ok: false, motivo: "auth" }, { status: 401 });
-  const id = Number(new URL(req.url).searchParams.get("afiliadoId") || 0);
+  const id = idValido(new URL(req.url).searchParams.get("afiliadoId"));
+  if (id === null) return NextResponse.json({ ok: false, motivo: "dados" }, { status: 400 });
   try {
     await garantirSchema();
     const af = await afiliadoDoId(id);
@@ -53,9 +59,12 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (!(await sessaoAdmin())) return NextResponse.json({ ok: false, motivo: "auth" }, { status: 401 });
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const afiliadoId = Number(b.afiliadoId || 0);
+  const afiliadoId = idValido(b.afiliadoId);
   try {
     await garantirSchema();
+    if (afiliadoId === null) {
+      return NextResponse.json({ ok: false, motivo: "dados" }, { status: 400 });
+    }
     if (b.remover) {
       const ok = await apagarCodigo(afiliadoId, Number(b.id || 0));
       if (!ok) return NextResponse.json({ ok: false, motivo: "vazio" }, { status: 404 });

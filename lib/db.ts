@@ -66,3 +66,32 @@ export async function sql<T extends QueryResultRow = QueryResultRow>(texto: stri
   const r = await p.query<T>(texto, params);
   return r.rows;
 }
+
+/**
+ * Executa um bloco numa única conexão, em transação.
+ *
+ * `sql()` pega uma conexão qualquer do pool a cada chamada, então uma sequência
+ * de escritas que dependem uma da outra (liberar funil e gravar os códigos, por
+ * exemplo) podia parar no meio com estado parcial: funil liberado e metade dos
+ * upsells sem código — que é justamente o caso que a atribuição existe para
+ * evitar. Dentro do bloco, use `q()`; tudo comita junto ou volta atrás junto.
+ */
+export async function transaction<T>(fn: (q: typeof sql) => Promise<T>): Promise<T> {
+  const p = await pool();
+  const cliente = await p.connect();
+  const q = (async (texto: string, params: unknown[] = []) => {
+    const r = await cliente.query(texto, params);
+    return r.rows;
+  }) as typeof sql;
+  try {
+    await cliente.query("BEGIN");
+    const resultado = await fn(q);
+    await cliente.query("COMMIT");
+    return resultado;
+  } catch (erro) {
+    await cliente.query("ROLLBACK").catch(() => {});
+    throw erro;
+  } finally {
+    cliente.release();
+  }
+}

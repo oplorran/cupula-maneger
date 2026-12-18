@@ -26,8 +26,11 @@ export default async function FunilPage({ params }: { params: Promise<{ id: stri
   );
 
   return (
-    <div className="login-box" style={{ alignItems: "flex-start", paddingTop: 48 }}>
-      <div style={{ width: "100%", maxWidth: 860 }}>
+    // Página de funil vive fora do painel (o funil acessa direto). Usava
+    // `.login-box` como moldura, que é layout de login — daí a gambiarra de
+    // `alignItems`/`paddingTop` inline.
+    <div className="pagina-larga">
+      <div className="conteudo-largo">
         <div className="titulo-pagina">
           <div>
             <h1>{f.nome}</h1>
@@ -65,7 +68,7 @@ export default async function FunilPage({ params }: { params: Promise<{ id: stri
               </thead>
               <tbody>
                 {checkouts.length === 0 ? (
-                  <tr><td colSpan={3} style={{ color: "var(--mudo)" }}>Nenhum checkout cadastrado para este funil.</td></tr>
+                  <tr><td colSpan={3} className="vazio">Nenhum checkout cadastrado para este funil.</td></tr>
                 ) : checkouts.map((c) => (
                   <tr key={`${c.idioma}|${c.produto}`}>
                     <td>{c.idioma}</td>

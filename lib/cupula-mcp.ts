@@ -79,6 +79,9 @@ export async function chamarCupula(nome: string, args: Record<string, string> = 
   if (!token) throw new Error("cupula_token");
   const r = await fetch(urlMcp(), {
     method: "POST",
+    // Sem prazo, um MCP lento pendura a rota que chamou (registro de domínio,
+    // verificação) até o limite da plataforma.
+    signal: AbortSignal.timeout(20_000),
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",

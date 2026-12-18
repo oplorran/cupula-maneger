@@ -17,6 +17,25 @@ export default async function AdminVendasPage() {
        FROM vendas ORDER BY criado_em DESC LIMIT 200`,
   );
 
+  // Eventos CAPI das vendas listadas. Uma consulta so, agrupada em memoria:
+  // N+1 numa tela de 200 linhas pesaria.
+  const pedidos = vendas.map((v) => v.pedido);
+  const eventos = pedidos.length
+    ? await sql<{ pedido: string; event_name: string; pixel_id: string | null; fb_success: boolean; erro: string | null; criado_em: string }>(
+        `SELECT pedido, event_name, pixel_id, fb_success, erro, criado_em
+           FROM capi_event_logs
+          WHERE pedido = ANY($1)
+          ORDER BY criado_em`,
+        [pedidos],
+      )
+    : [];
+  const porPedido = new Map<string, typeof eventos>();
+  for (const e of eventos) {
+    const lista = porPedido.get(String(e.pedido)) || [];
+    lista.push(e);
+    porPedido.set(String(e.pedido), lista);
+  }
+
   return (
     <>
       <div className="titulo-pagina">
@@ -36,10 +55,31 @@ export default async function AdminVendasPage() {
             </thead>
             <tbody>
               {vendas.length === 0 ? (
-                <tr><td colSpan={10} style={{ color: "var(--mudo)" }}>Nenhuma venda ainda.</td></tr>
-              ) : vendas.map((v) => (
+                <tr><td colSpan={10} className="vazio">Nenhuma venda ainda.</td></tr>
+              ) : vendas.map((v) => {
+                const evs = porPedido.get(v.pedido) || [];
+                return (
                 <tr key={v.pedido}>
-                  <td className="mono">{v.pedido}</td>
+                  <td className="mono">
+                    {evs.length ? (
+                      <details>
+                        <summary>{v.pedido}</summary>
+                        <div className="dica">Eventos CAPI desta venda</div>
+                        <ul className="lista-limpa">
+                          {evs.map((e, i) => (
+                            <li key={i}>
+                              <span className={e.fb_success ? "selo ok" : "selo erro"}>{e.event_name}</span>{" "}
+                              <span className="mono">{e.pixel_id || "-"}</span>{" "}
+                              <span className="mono">{new Date(e.criado_em).toLocaleString("pt-BR")}</span>
+                              {e.erro ? <div className="dica mono">{e.erro.slice(0, 120)}</div> : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : (
+                      v.pedido
+                    )}
+                  </td>
                   <td><span className={v.status === "approved" ? "selo ok" : v.status === "refunded" || v.status === "chargeback" ? "selo erro" : "selo"}>{v.status}</span></td>
                   <td>{v.email || "-"}</td>
                   <td>{v.produto || "-"}</td>
@@ -50,7 +90,8 @@ export default async function AdminVendasPage() {
                   <td>{v.idioma || "-"}</td>
                   <td>{new Date(v.criado_em).toLocaleString("pt-BR")}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

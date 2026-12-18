@@ -1,4 +1,4 @@
-import { sql } from "./db";
+import { sql, transaction } from "./db";
 import { garantirSchema } from "./schema";
 import { normalizarSlot, plataformaDoCodigo } from "./afiliado-codigos";
 import { plataformaDoLink } from "./plataforma";
@@ -54,7 +54,10 @@ export async function atribuicoesDoAfiliado(afiliadoId: number): Promise<FunilAt
       WHERE afiliado_id = $1 AND slot <> ''`,
     [Number(afiliadoId) || 0],
   );
-  const mapa = new Map(codigos.map((c) => [`${c.funil}|${c.idioma}|${c.slot}`, c.codigo]));
+  // A chave usa slot NORMALIZADO nos dois lados. Antes o mapa guardava o valor
+  // cru da coluna: um checkout legado com "UP 1" casava a linha mas não a
+  // chave, e a tela mostrava "sem código" para um código que existia.
+  const mapa = new Map(codigos.map((c) => [`${c.funil}|${c.idioma}|${normalizarSlot(c.slot)}`, c.codigo]));
 
   return funis.map((f) => {
     const produtos = slots
@@ -64,7 +67,7 @@ export async function atribuicoesDoAfiliado(afiliadoId: number): Promise<FunilAt
         slot: normalizarSlot(s.slot),
         link: s.link,
         plataforma: plataformaDoLink(s.link),
-        codigo: mapa.get(`${s.funil}|${s.idioma}|${s.slot}`) || "",
+        codigo: mapa.get(`${s.funil}|${s.idioma}|${normalizarSlot(s.slot)}`) || "",
       }));
     return {
       id: f.id,
@@ -124,36 +127,59 @@ export async function salvarAtribuicao(entrada: {
     limpos.push({ idioma, slot, codigo, plataforma });
   }
 
-  const emUso = await sql<{ codigo: string }>(
-    `SELECT DISTINCT codigo FROM afiliado_codigos WHERE afiliado_id <> $1 AND codigo = ANY($2::text[])`,
-    [afiliadoId, limpos.filter((l) => l.codigo).map((l) => l.codigo)],
+  const emUso = await sql<{ codigo: string; plataforma: string }>(
+    `SELECT DISTINCT codigo, plataforma FROM afiliado_codigos
+      WHERE afiliado_id <> $1
+        AND (plataforma, upper(codigo)) IN (
+          SELECT * FROM unnest($2::text[], $3::text[])
+        )`,
+    [
+      afiliadoId,
+      limpos.filter((l) => l.codigo).map((l) => l.plataforma),
+      limpos.filter((l) => l.codigo).map((l) => l.codigo),
+    ],
   );
   if (emUso.length) return { ok: false, motivo: "em_uso", detalhe: emUso[0].codigo };
 
-  if (!entrada.liberado) {
-    await sql(`DELETE FROM afiliado_funis WHERE afiliado_id = $1 AND funil = $2`, [afiliadoId, funil]);
-  } else {
-    await sql(
-      `INSERT INTO afiliado_funis (afiliado_id, funil, liberado) VALUES ($1,$2,true)
-       ON CONFLICT (afiliado_id, funil) DO UPDATE SET liberado = true`,
-      [afiliadoId, funil],
-    );
-  }
+  // Daqui para baixo é escrita: comita inteiro ou volta inteiro. Antes cada
+  // linha ia por uma conexão do pool e uma falha no meio deixava o funil
+  // liberado com parte dos códigos — upsell vendendo como tráfego do produtor.
+  try {
+    await transaction(async (q) => {
+      if (!entrada.liberado) {
+        await q(`DELETE FROM afiliado_funis WHERE afiliado_id = $1 AND funil = $2`, [afiliadoId, funil]);
+      } else {
+        await q(
+          `INSERT INTO afiliado_funis (afiliado_id, funil, liberado) VALUES ($1,$2,true)
+           ON CONFLICT (afiliado_id, funil) DO UPDATE SET liberado = true`,
+          [afiliadoId, funil],
+        );
+      }
 
-  for (const l of limpos) {
-    if (!l.codigo) {
-      await sql(
-        `DELETE FROM afiliado_codigos WHERE afiliado_id = $1 AND funil = $2 AND idioma = $3 AND slot = $4`,
-        [afiliadoId, funil, l.idioma, l.slot],
-      );
-      continue;
-    }
-    await sql(
-      `INSERT INTO afiliado_codigos (afiliado_id, funil, idioma, slot, plataforma, codigo)
-       VALUES ($1,$2,$3,$4,$5,$6)
-       ON CONFLICT (afiliado_id, funil, idioma, slot, plataforma) DO UPDATE SET codigo = EXCLUDED.codigo`,
-      [afiliadoId, funil, l.idioma, l.slot, l.plataforma, l.codigo],
-    );
+      for (const l of limpos) {
+        if (!l.codigo) {
+          // Vazio apaga: limpar o campo na tela precisa refletir no banco, senão
+          // o código antigo continua creditando quem já saiu do produto.
+          await q(
+            `DELETE FROM afiliado_codigos WHERE afiliado_id = $1 AND funil = $2 AND idioma = $3 AND slot = $4`,
+            [afiliadoId, funil, l.idioma, l.slot],
+          );
+          continue;
+        }
+        await q(
+          `INSERT INTO afiliado_codigos (afiliado_id, funil, idioma, slot, plataforma, codigo)
+           VALUES ($1,$2,$3,$4,$5,$6)
+           ON CONFLICT (afiliado_id, funil, idioma, slot, plataforma) DO UPDATE SET codigo = EXCLUDED.codigo`,
+          [afiliadoId, funil, l.idioma, l.slot, l.plataforma, l.codigo],
+        );
+      }
+    });
+  } catch (erro) {
+    const msg = erro instanceof Error ? erro.message : "";
+    // O gatilho do banco é a última palavra: se dois admins correrem juntos, a
+    // transação volta inteira e a mensagem precisa ser a mesma do pré-check.
+    if (/afiliado_codigos_dono/i.test(msg)) return { ok: false, motivo: "em_uso" };
+    throw erro;
   }
 
   const faltando = limpos.filter((l) => !l.codigo).length;
