@@ -1,4 +1,4 @@
-import { Breadcrumb, EmptyState, Mono, PageHeader, StatusBadge, Table, TableWrap, TBody, Td, TdVazio, Th, THead, Tr  } from "@/components/ui";
+import { EmptyState, Mono, PageHeader, StatusBadge, Table, TableWrap, TBody, Td, TdVazio, Th, THead, Tr  } from "@/components/ui";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -47,7 +47,6 @@ export default async function AdminVendasPage() {
 
   return (
     <>
-      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Vendas" }]} className="mb-3" />
       <PageHeader titulo="Vendas" descricao="Compras recebidas pelo webhook da Perfect Pay" />
 
       <TableWrap className="largo">

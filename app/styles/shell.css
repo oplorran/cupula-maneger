@@ -1,13 +1,18 @@
 /* ============================================================================
    SHELL — estrutura de navegação do painel e da área do afiliado.
-   Tudo aqui é consumido pelas duas shells; nada de regra de tela.
+
+   Geometria copiada do template de referência (`admincn-v1.0.0`):
+   sidebar fixa de 16rem, header fixo com trilha e ações, e um `<main>`
+   centralizado em 90rem. O conteúdo NÃO recebe teto de largura por filho —
+   era isso que criava a coluna torta e estrangulava os grids.
    ========================================================================= */
 @layer components {
   .shell {
     display: flex;
-    min-height: 100vh;
+    min-height: 100svh;
   }
 
+  /* ------- sidebar ------- */
   .sidebar {
     width: var(--shell-sidebar);
     flex: 0 0 var(--shell-sidebar);
@@ -15,34 +20,55 @@
     color: var(--sidebar-foreground);
     display: flex;
     flex-direction: column;
-    padding: var(--e-4) var(--e-3);
     gap: var(--e-1);
+    padding: var(--e-3) var(--e-2);
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow-y: auto;
+    border-right: 1px solid var(--sidebar-border);
   }
 
   .sidebar .marca {
-    font-size: var(--t-md);
-    font-weight: 700;
+    font-size: var(--t-base);
+    font-weight: 600;
     color: var(--sidebar-foreground);
-    padding: var(--e-1) var(--e-2) var(--e-4);
-    letter-spacing: 0.2px;
+    padding: var(--e-2) var(--e-2) var(--e-4);
+    letter-spacing: -0.01em;
   }
 
   .sidebar .marca small {
     display: block;
     font-size: var(--t-xs);
-    font-weight: 500;
+    font-weight: 400;
     color: var(--sidebar-muted);
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
+    letter-spacing: 0;
+    text-transform: none;
+    padding-top: 2px;
   }
 
-  /* o `nav` chegou a ter `display: contents`, que o deixava sem caixa própria:
-     o landmark não tinha área nem entrava na rolagem horizontal da barra. */
   .nav-menu {
     display: flex;
     flex-direction: column;
-    gap: var(--e-1);
+    gap: var(--e-4);
     min-width: 0;
+  }
+
+  .nav-grupo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--e-1);
+  }
+
+  /* rótulo de grupo: uppercase discreto, como SidebarGroupLabel do template */
+  .nav-grupo-rotulo {
+    margin: 0;
+    padding: 0 var(--e-2);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--sidebar-muted);
   }
 
   .menu-item {
@@ -56,13 +82,15 @@
     text-decoration: none;
     font-size: var(--t-sm);
     font-weight: 400;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
-  /* ícone é decoração: tamanho fixo e sem encolher no mobile */
+  /* ícone é decoração: tamanho fixo e sem encolher */
   .menu-icone {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
+    opacity: 0.85;
   }
 
   .menu-icone svg {
@@ -76,71 +104,137 @@
 
   .menu-item:hover {
     background: var(--shell-item-bg-hover);
-    color: var(--shell-item-fg);
+    color: var(--sidebar-foreground);
   }
 
   .menu-item:focus-visible {
-    outline-color: var(--sidebar-ring);
-    outline-offset: 2px;
+    outline: 2px solid var(--sidebar-ring);
+    outline-offset: 1px;
   }
 
+  /* ativo pelo tom da marca, não por cinza neutro */
   .menu-item.ativo {
-    background: var(--shell-item-bg-active);
-    color: var(--shell-item-fg-active);
+    background: var(--primary);
+    color: var(--primary-foreground);
     font-weight: 500;
   }
 
-  /* skip link: fora da tela até receber foco */
+  .menu-item.ativo .menu-icone {
+    opacity: 1;
+  }
+
+  /* ------- skip link ------- */
   .pular-para-conteudo {
     position: absolute;
     left: var(--e-3);
     top: -100px;
     z-index: var(--z-header);
     padding: var(--e-2) var(--e-3);
-    border-radius: var(--r-sm);
+    border-radius: var(--radius-md);
     background: var(--card);
     color: var(--foreground);
-    border: 1px solid var(--field-border);
+    border: 1px solid var(--border);
     font-size: var(--t-sm);
     font-weight: 600;
     text-decoration: none;
-    box-shadow: var(--shadow-2);
+    box-shadow: var(--shadow-1);
   }
 
   .pular-para-conteudo:focus-visible {
     top: var(--e-3);
   }
 
-  .sidebar .rodape {
-    margin-top: auto;
-    font-size: var(--t-xs);
-    color: var(--sidebar-muted);
-    padding: var(--e-3) 0 0;
-    border-top: 1px solid var(--sidebar-border);
+  /* ------- coluna de conteúdo ------- */
+  .coluna {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--e-2);
+  }
+
+  /* header fixo: trilha à esquerda, tema e conta à direita */
+  .topo {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-header);
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .topo-linha {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 90rem;
+    min-height: var(--shell-header);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-4);
+    padding: 0 var(--e-4);
+  }
+
+  .topo-trilha ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: var(--e-1);
+    font-size: var(--t-sm);
+    color: var(--muted-foreground);
+  }
+
+  .topo-trilha li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--e-1);
+  }
+
+  .topo-trilha a {
+    color: inherit;
+    text-decoration: none;
+    transition: color 120ms ease;
+  }
+
+  .topo-trilha a:hover {
+    color: var(--foreground);
+  }
+
+  /* página atual: peso do texto, não cor de destaque */
+  .topo-trilha [aria-current="page"] {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+
+  .topo-separador {
+    display: inline-flex;
+    color: var(--muted-foreground);
+  }
+
+  .topo-separador svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .topo-acoes {
+    display: flex;
+    align-items: center;
+    gap: var(--e-1);
+    flex: 0 0 auto;
   }
 
   .conteudo {
     flex: 1;
-    min-width: 0;
-    padding: var(--e-5) var(--e-6) 60px;
-  }
-
-  /* coluna de leitura: sem teto, tabela longa esticava até 1600px e o olho
-     perdia a linha. Alguns blocos pedem largura toda e escapam com `.largo`. */
-  .conteudo > * {
-    max-width: 1100px;
-  }
-
-  .conteudo > .largo {
-    max-width: none;
+    width: 100%;
+    max-width: 90rem;
+    margin-inline: auto;
+    padding: var(--e-5) var(--e-4) 4rem;
   }
 
   /* ------- responsivo -------
-     Abaixo de 900px a sidebar vira barra superior rolável: 230px fixos de uma
-     viewport de 310px tornavam o painel inutilizável no celular. */
+     Abaixo de 900px a sidebar vira barra superior rolável. É o mesmo recurso do
+     template (lá, uma sheet); aqui a barra horizontal dispensa estado de
+     abertura e mantém o menu sempre alcançável. */
   @media (max-width: 900px) {
     .shell {
       flex-direction: column;
@@ -149,20 +243,24 @@
     .sidebar {
       width: 100%;
       flex: 0 0 auto;
-      flex-direction: row;
-      align-items: center;
-      gap: var(--e-1);
-      padding: var(--e-2) var(--e-3);
-      overflow-x: auto;
+      height: auto;
       position: sticky;
       top: 0;
       z-index: var(--z-sticky);
+      flex-direction: row;
+      align-items: center;
+      gap: var(--e-2);
+      padding: var(--e-2) var(--e-3);
+      overflow-x: auto;
+      overflow-y: hidden;
+      border-right: 0;
+      border-bottom: 1px solid var(--sidebar-border);
     }
 
     .sidebar .marca {
       padding: 0 var(--e-2) 0 0;
       flex: 0 0 auto;
-      font-size: var(--t-base);
+      font-size: var(--t-sm);
     }
 
     .sidebar .marca small {
@@ -175,6 +273,15 @@
       gap: var(--e-1);
     }
 
+    /* rótulo de grupo não cabe em barra horizontal */
+    .nav-grupo-rotulo {
+      display: none;
+    }
+
+    .nav-grupo {
+      display: contents;
+    }
+
     .menu-item {
       white-space: nowrap;
       flex: 0 0 auto;
@@ -182,33 +289,25 @@
       padding: 0 var(--e-3);
     }
 
-    .sidebar .rodape {
-      margin-top: 0;
-      margin-left: auto;
-      border-top: 0;
-      white-space: nowrap;
-      padding: 0 0 0 var(--e-2);
-      display: flex;
-      align-items: center;
-      gap: var(--e-1);
+    /* o header acompanha a barra logo abaixo dela */
+    .topo {
+      top: calc(var(--shell-header) - 1px);
     }
 
-    /* na barra horizontal o nome roubaria a largura útil do menu */
-    .sidebar .rodape .identificacao {
-      display: none;
-    }
-
-    /* o menu de conta vira só o avatar: nome e papel não cabem na barra */
-    .sidebar .rodape .menu-conta-texto {
-      display: none;
+    .topo-linha {
+      padding: 0 var(--e-3);
     }
 
     .conteudo {
-      padding: var(--e-4);
+      padding: var(--e-4) var(--e-3) 3rem;
     }
   }
 
   @media (max-width: 560px) {
+    .topo-trilha {
+      font-size: var(--t-xs);
+    }
+
     .conteudo {
       padding: var(--e-3);
     }

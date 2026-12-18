@@ -53,32 +53,43 @@ export function SectionCard({ className, titulo, descricao, acao, children, ...p
   );
 }
 
-/** Métrica: rótulo pequeno em maiúscula, número grande tabular. */
+/** Métrica: ícone em bloco da marca, número grande e título — molde do
+ *  `statistics-card-01` da referência. `tom` tinge só o valor e o ícone. */
 export interface MetricCardProps {
   rotulo: string;
   valor: React.ReactNode;
   detalhe?: string;
   tom?: "padrao" | "destaque" | "alerta";
+  icone?: React.ReactNode;
   className?: string;
 }
 
-const TONS_METRICA = {
-  padrao: "bg-card",
-  destaque: "bg-primary-soft",
-  alerta: "bg-warning-surface",
+const ICONE_TOM = {
+  padrao: "bg-primary/10 text-primary",
+  destaque: "bg-primary/10 text-primary",
+  alerta: "bg-warning/10 text-warning",
 };
 
-export function MetricCard({ rotulo, valor, detalhe, tom = "padrao", className }: MetricCardProps) {
+export function MetricCard({ rotulo, valor, detalhe, tom = "padrao", icone, className }: MetricCardProps) {
   return (
-    <div
-      data-slot="metric-card"
-      className={cn("rounded-xl p-4 shadow-xs ring-1 ring-foreground/10", TONS_METRICA[tom], className)}
-    >
-      <dl className="m-0">
-        <dt className="text-xs tracking-[0.4px] text-muted-foreground uppercase">{rotulo}</dt>
-        <dd className="mt-1 text-2xl font-medium tabular-nums">{valor}</dd>
-      </dl>
-      {detalhe ? <p className="mt-0.5 text-xs text-muted-foreground">{detalhe}</p> : null}
+    <div data-slot="metric-card" className={cn("rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10", className)}>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          {icone ? (
+            <span
+              aria-hidden
+              className={cn("grid size-8 shrink-0 place-items-center rounded-sm [&_svg]:size-4", ICONE_TOM[tom])}
+            >
+              {icone}
+            </span>
+          ) : null}
+          <span className="text-2xl leading-none font-medium tracking-[-0.01em] tabular-nums">{valor}</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-sm font-semibold">{rotulo}</span>
+          {detalhe ? <span className="text-xs text-muted-foreground">{detalhe}</span> : null}
+        </div>
+      </div>
     </div>
   );
 }

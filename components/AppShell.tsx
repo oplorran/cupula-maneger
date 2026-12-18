@@ -4,10 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
-  Globe,
+  ChevronRight,
   GitBranch,
+  Globe,
   LayoutDashboard,
-  LogOut,
   Radio,
   Tags,
   Users,
@@ -25,9 +25,15 @@ export interface ItemNavegacao {
   icone: React.ReactNode;
 }
 
+/** grupo de menu; a referência separa a navegação em blocos rotulados */
+export interface GrupoNavegacao {
+  rotulo: string;
+  itens: ItemNavegacao[];
+}
+
 export interface AppShellProps {
   children: React.ReactNode;
-  itens: ItemNavegacao[];
+  grupos: GrupoNavegacao[];
   /** rótulo do módulo, abaixo da marca */
   modulo: string;
   rotuloMenu: string;
@@ -35,25 +41,24 @@ export interface AppShellProps {
   rotaLogout: string;
   /** rota de login para onde voltar */
   rotaLogin: string;
-  /** linha extra no rodapé (nome do afiliado, por exemplo) */
-  identificacao?: string;
-  /** nome de exibição na conta do rodapé */
+  /** nome de exibição na conta */
   usuario: string;
-  /** papel mostrado abaixo do nome */
+  /** identificação secundária mostrada na conta (e-mail) */
   papelUsuario: string;
+  /** trilha do topo; cada item é (rótulo, href opcional) */
+  trilha: { rotulo: string; href?: string }[];
 }
 
 /**
  * Shell única dos dois painéis.
  *
- * As shells eram duplicadas: 130 linhas em que a única diferença real era a
- * lista do menu e o endpoint de logout. Cada correção (skip link, `aria-current`,
- * normalização de barra) precisava ser feita duas vezes e uma delas sempre ficava
- * para trás.
+ * Estrutura copiada do template de referência (`admincn-v1.0.0`):
+ * coluna com sidebar fixa e, ao lado, header fixo + `<main>` centralizado.
+ * O header concentra trilha, tema e conta — antes tudo isso morava dentro da
+ * sidebar e do corpo da página, o que não existe no template.
  *
- * `trailingSlash: true` faz o `usePathname` devolver `/admin/funis/`. Sem
- * normalizar a barra final o item ativo nunca casa e a navegação inteira perde o
- * `aria-current` — falha silenciosa, sem sintoma visual.
+ * `trailingSlash: true` faz o `usePathname` devolver `/admin/funis/`; sem
+ * normalizar a barra final o item ativo nunca casa.
  */
 function normalizar(caminho: string) {
   return caminho.length > 1 ? caminho.replace(/\/+$/, "") : caminho;
@@ -61,14 +66,14 @@ function normalizar(caminho: string) {
 
 export function AppShell({
   children,
-  itens,
+  grupos,
   modulo,
   rotuloMenu,
   rotaLogout,
   rotaLogin,
-  identificacao,
   usuario,
   papelUsuario,
+  trilha,
 }: AppShellProps) {
   const caminho = normalizar(usePathname() || "");
   const router = useRouter();
@@ -94,34 +99,67 @@ export function AppShell({
         </div>
 
         <nav aria-label={rotuloMenu} className="nav-menu">
-          {itens.map((m) => {
-            const ativo = m.exato ? caminho === m.href : caminho === m.href || caminho.startsWith(`${m.href}/`);
-            return (
-              <Link
-                key={m.href}
-                href={m.href}
-                className={ativo ? "menu-item ativo" : "menu-item"}
-                // estado do item ativo não depende só de cor
-                aria-current={ativo ? "page" : undefined}
-              >
-                <span aria-hidden className="menu-icone">
-                  {m.icone}
-                </span>
-                <span className="menu-rotulo">{m.label}</span>
-              </Link>
-            );
-          })}
+          {grupos.map((g) => (
+            <div className="nav-grupo" key={g.rotulo}>
+              <p className="nav-grupo-rotulo">{g.rotulo}</p>
+              {g.itens.map((m) => {
+                const ativo = m.exato ? caminho === m.href : caminho === m.href || caminho.startsWith(`${m.href}/`);
+                return (
+                  <Link
+                    key={m.href}
+                    href={m.href}
+                    className={ativo ? "menu-item ativo" : "menu-item"}
+                    // estado do item ativo não depende só de cor
+                    aria-current={ativo ? "page" : undefined}
+                  >
+                    <span aria-hidden className="menu-icone">
+                      {m.icone}
+                    </span>
+                    <span className="menu-rotulo">{m.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
-
-        <div className="rodape">
-          <AlternarTema />
-          <MenuUsuario nome={usuario} papel={papelUsuario} aoSair={sair} />
-        </div>
       </aside>
 
-      <main className="conteudo" id="conteudo">
-        {children}
-      </main>
+      <div className="coluna">
+        <header className="topo">
+          <div className="topo-linha">
+            <nav className="topo-trilha" aria-label="Trilha de navegação">
+              <ol>
+                {trilha.map((t, i) => {
+                  const ultimo = i === trilha.length - 1;
+                  return (
+                    <li key={`${t.rotulo}-${i}`}>
+                      {ultimo || !t.href ? (
+                        <span aria-current={ultimo ? "page" : undefined}>{t.rotulo}</span>
+                      ) : (
+                        <Link href={t.href}>{t.rotulo}</Link>
+                      )}
+                      {ultimo ? null : (
+                        <span aria-hidden className="topo-separador">
+                          <ChevronRight />
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+
+            <div className="topo-acoes">
+              <AlternarTema />
+              <MenuUsuario nome={usuario} papel={papelUsuario} aoSair={sair} />
+            </div>
+          </div>
+        </header>
+
+        <main className="conteudo" id="conteudo">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

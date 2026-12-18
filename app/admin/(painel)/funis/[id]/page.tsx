@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { FunilProdutos } from "@/components/AdminForms";
 import { RoboTeste } from "@/components/RoboTeste";
-import { Breadcrumb, ButtonLink, Mono, PageHeader, StatusBadge } from "@/components/ui";
+import { ButtonLink, Mono, PageHeader, StatusBadge } from "@/components/ui";
 import { listarCheckoutLinks } from "@/lib/checkout-mapa";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -32,14 +32,6 @@ export default async function AdminFunilPage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <Breadcrumb
-        itens={[
-          { rotulo: "Início", href: "/admin" },
-          { rotulo: "Funis", href: "/admin/funis" },
-          { rotulo: funil.nome },
-        ]}
-        className="mb-3"
-      />
       <PageHeader
         titulo={funil.nome}
         meta={

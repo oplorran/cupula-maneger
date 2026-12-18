@@ -1,4 +1,4 @@
-import { Breadcrumb, PageHeader  } from "@/components/ui";
+import { PageHeader  } from "@/components/ui";
 import { AfiliadoLinks, TesteCheckout } from "@/components/AfiliadoDominios";
 import { RoboTeste } from "@/components/RoboTeste";
 import { sessaoAfiliado } from "@/lib/auth";
@@ -17,7 +17,6 @@ export default async function AfiliadoLinksPage() {
 
   return (
     <>
-      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Links" }]} className="mb-3" />
       <PageHeader titulo="Links" descricao="Um link por produto, já com o seu código" />
 
       <AfiliadoLinks codigo={s.codigoDivulgacao} checkouts={checkouts} funisLiberados={funis.length} />

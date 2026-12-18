@@ -1,4 +1,4 @@
-import { Breadcrumb, PageHeader  } from "@/components/ui";
+import { PageHeader  } from "@/components/ui";
 import { AfiliadoDominios } from "@/components/AfiliadoDominios";
 import { sessaoAfiliado } from "@/lib/auth";
 import { funisDoAfiliado } from "@/lib/afiliado-funis";
@@ -33,7 +33,6 @@ export default async function AfiliadoDominiosPage() {
 
   return (
     <>
-      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Domínios" }]} className="mb-3" />
       <PageHeader titulo="Domínios" descricao="Seu domínio próprio apontando para o funil liberado" />
 
       <AfiliadoDominios

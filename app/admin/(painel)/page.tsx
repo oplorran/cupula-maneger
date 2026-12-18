@@ -1,4 +1,6 @@
-import { Breadcrumb, EmptyState, MetricCard, PageHeader, SectionCard, StatusBadge, Table, TableWrap, TBody, Td, Th, THead, Tr, Alert, Mono } from "@/components/ui";
+import { BadgeCheck, Banknote, Radio, Users } from "lucide-react";
+
+import { EmptyState, MetricCard, PageHeader, SectionCard, StatusBadge, Table, TableWrap, TBody, Td, Th, THead, Tr, Alert, Mono } from "@/components/ui";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -36,22 +38,34 @@ export default async function AdminHome() {
 
   return (
     <>
-      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Visão geral" }]} className="mb-3" />
       <PageHeader titulo="Visão geral" descricao="Resumo de vendas, CAPI e cadastros" />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard rotulo="Vendas aprovadas" valor={vendas?.aprovadas ?? 0} detalhe={`de ${vendas?.total ?? 0} recebidas`} />
-        <MetricCard rotulo="Receita" valor={`R$ ${receitaNum.toFixed(2)}`} detalhe="somatório aprovado" tom="destaque" />
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          rotulo="Vendas aprovadas"
+          valor={vendas?.aprovadas ?? 0}
+          detalhe={`de ${vendas?.total ?? 0} recebidas`}
+          icone={<BadgeCheck />}
+        />
+        <MetricCard
+          rotulo="Receita"
+          valor={`R$ ${receitaNum.toFixed(2)}`}
+          detalhe="somatório aprovado"
+          tom="destaque"
+          icone={<Banknote />}
+        />
         <MetricCard
           rotulo="Eventos CAPI (24h)"
           valor={capi?.ultimas ?? 0}
           detalhe={`${capi?.falhas ?? 0} falhas no total`}
           tom={capi?.falhas ? "alerta" : "padrao"}
+          icone={<Radio />}
         />
         <MetricCard
           rotulo="Afiliados / Domínios"
           valor={`${dados?.afiliados ?? 0} / ${dados?.dominios ?? 0}`}
           detalhe={`${dados?.funis ?? 0} funis · ${dados?.checkouts ?? 0} checkouts`}
+          icone={<Users />}
         />
       </div>
 

@@ -1,4 +1,4 @@
-import { Breadcrumb, PageHeader  } from "@/components/ui";
+import { PageHeader  } from "@/components/ui";
 import { FunisAdmin } from "@/components/AdminForms";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -17,7 +17,6 @@ export default async function AdminFunisPage() {
   );
   return (
     <>
-      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Funis" }]} className="mb-3" />
       <PageHeader titulo="Funis" descricao="Catálogo de funis. O manager não cria site: cadastre o site na Cúpula e aponte aqui (id = FUNNEL_FUNIL_ID)." />
       <FunisAdmin funis={funis.map((f) => ({ ...f, ordem: Number(f.ordem), produtos: Number(f.produtos) }))} />
     </>

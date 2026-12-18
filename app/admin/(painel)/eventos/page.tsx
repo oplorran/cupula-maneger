@@ -1,4 +1,4 @@
-import { Breadcrumb, Mono, PageHeader, StatusBadge, Table, TableWrap, TBody, Td, TdVazio, Th, THead, Tr  } from "@/components/ui";
+import { Mono, PageHeader, StatusBadge, Table, TableWrap, TBody, Td, TdVazio, Th, THead, Tr  } from "@/components/ui";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -22,7 +22,6 @@ export default async function AdminEventosPage() {
 
   return (
     <>
-      <Breadcrumb itens={[{ rotulo: "Início" }, { rotulo: "Eventos CAPI" }]} className="mb-3" />
       <PageHeader titulo="Eventos CAPI" descricao="Eventos enviados à Meta (Conversions API) — CS-003" />
 
       <TableWrap className="largo">

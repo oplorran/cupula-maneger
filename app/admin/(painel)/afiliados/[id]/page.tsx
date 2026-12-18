@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AfiliadoAtribuicao } from "@/components/AfiliadoAtribuicao";
 import { AfiliadoDados } from "@/components/AdminForms";
-import { Breadcrumb, ButtonLink, Mono, PageHeader, StatusBadge } from "@/components/ui";import { atribuicoesDoAfiliado } from "@/lib/afiliado-atribuicao";
+import { ButtonLink, Mono, PageHeader, StatusBadge } from "@/components/ui";import { atribuicoesDoAfiliado } from "@/lib/afiliado-atribuicao";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -28,14 +28,6 @@ export default async function AdminAfiliadoPage({ params }: { params: Promise<{ 
 
   return (
     <>
-      <Breadcrumb
-        itens={[
-          { rotulo: "Início", href: "/admin" },
-          { rotulo: "Afiliados", href: "/admin/afiliados" },
-          { rotulo: a.nome || a.email },
-        ]}
-        className="mb-3"
-      />
       <PageHeader
         titulo={a.nome || a.email}
         descricao={a.email}

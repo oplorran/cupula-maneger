@@ -75,3 +75,20 @@ Verificado no domínio publicado depois do deploy: token válido 200, sem HMAC
 401, payload inválido 400, token errado 403, reentrega 200 `replay`, token
 mascarado no log e nenhuma assinatura duplicada.
 
+### Incidente 18/12 — 502 por dependência não instalada
+
+Uma alteração de interface (tema claro/escuro) trouxe `next-themes`,
+`lucide-react`, `tailwind-merge`, `clsx` e `@tailwindcss/postcss`. O `npm
+install` do `server.js` só rodava quando `node_modules/next` não existia, então
+dependência nova nunca chegava ao servidor: o build passou a falhar com
+`Module not found`, o processo morria, subia e falhava de novo. Resultado: 20
+falhas seguidas, webhook pausado pela Perfect Pay e site inteiro em 502.
+
+Corrigido em `server.js`: o install agora dispara quando falta `next` **ou**
+quando o hash do `package-lock.json` muda, com carimbo em `.next/CUPULA_DEPS`.
+O `DEPLOY` continua sendo só o marcador de rebuild.
+
+**Consequência operacional:** o `npm install` roda no start do processo. Build
+que falhe no meio pode deixar o carimbo gravado; se faltar módulo depois, apagar
+`.next/CUPULA_DEPS` (ou o `.next`) força o install de novo.
+
