@@ -92,9 +92,18 @@ export async function POST(req: Request) {
     if (!host || !/^[a-z0-9.-]+$/.test(host) || host.includes("..")) {
       return NextResponse.json({ ok: false, motivo: "formato" }, { status: 400 });
     }
+    const slugFunil = String(b.funil || "").trim().toLowerCase();
+    // Slug livre ia para `anexar_dominio` e não batia com site nenhum. Só funil
+    // cadastrado e ativo serve, como na rota do afiliado.
+    if (slugFunil) {
+      const funilOk = await sql(`SELECT 1 FROM funis WHERE id = $1 AND ativo = true LIMIT 1`, [slugFunil]);
+      if (!funilOk.length) return NextResponse.json({ ok: false, motivo: "funil" }, { status: 400 });
+    }
     let cupula;
     try {
-      cupula = await publicarDominioProprio(host);
+      // `b.funil` é o slug do funil; o site da Cúpula tem slug próprio, então
+      // sem isso o domínio era anexado ao site do painel e abria o painel.
+      cupula = await publicarDominioProprio(host, slugFunil);
     } catch (erro) {
       console.error("[dominios-admin] cupula", erro instanceof Error ? erro.message : erro);
       return NextResponse.json({ ok: false, motivo: "cupula" }, { status: 502 });

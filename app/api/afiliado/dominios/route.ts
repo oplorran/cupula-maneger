@@ -137,7 +137,10 @@ export async function POST(req: Request) {
 
     let cupula;
     try {
-      cupula = await publicarDominioProprio(host);
+      // `funil` é o slug do funil, mas o site na Cúpula tem outro slug: sem
+      // passá-lo o domínio do afiliado era anexado ao site do painel e abria o
+      // painel em vez do funil.
+      cupula = await publicarDominioProprio(host, funil);
     } catch (erro) {
       console.error("[afiliado-dominios] cupula", erro instanceof Error ? erro.message : erro);
       return NextResponse.json({ ok: false, motivo: "cupula" }, { status: 502 });

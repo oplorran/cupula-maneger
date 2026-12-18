@@ -90,14 +90,20 @@ export async function dominioDoHost(hostBruto: string): Promise<DominioResolvido
   return null;
 }
 
-/** Pixel+token efetivos do host (ou null se o host não tiver configuração). */
+/**
+ * Pixel+token efetivos do host (ou null se o host não tiver configuração).
+ *
+ * Só domínio ATIVO resolve. Antes um domínio pendente (DNS ainda propagando) ou
+ * bloqueado resolvia pixel: a venda saía com o pixel dele mesmo sem o domínio
+ * servir o funil, e o Purchase ia para um pixel que nunca recebeu o topo.
+ */
 export async function pixelDoHost(hostBruto: string): Promise<Pixel | null> {
   const host = normalizarHost(hostBruto);
   if (!host) return null;
   await garantirSchema();
 
   const af = await sql<{ pixel_id: string | null; pixel_token: string | null }>(
-    `SELECT pixel_id, pixel_token FROM afiliado_dominios WHERE lower(host) = $1 LIMIT 1`,
+    `SELECT pixel_id, pixel_token FROM afiliado_dominios WHERE lower(host) = $1 AND status = 'ativo' LIMIT 1`,
     [host],
   );
   if (af[0]) {
@@ -108,7 +114,7 @@ export async function pixelDoHost(hostBruto: string): Promise<Pixel | null> {
   }
 
   const sis = await sql<{ pixel_id: string | null; pixel_token: string | null }>(
-    `SELECT pixel_id, pixel_token FROM dominios_sistema WHERE lower(host) = $1 LIMIT 1`,
+    `SELECT pixel_id, pixel_token FROM dominios_sistema WHERE lower(host) = $1 AND status = 'ativo' LIMIT 1`,
     [host],
   );
   if (sis[0]) {
