@@ -2,11 +2,15 @@
 // 403/404/409 nunca podem virar checkout servido calado.
 import type { Api } from "./_tipos.ts";
 
-export async function casos({ ok, sql, gateway, rotas }: Api) {
+export async function casos({ ok, sql, gateway, pagina, rotas }: Api) {
   await sql(`INSERT INTO funis (id, nome, ativo, idiomas) VALUES ('it-gw', 'IT GW', true, 'en,pt') ON CONFLICT (id) DO NOTHING`);
   await sql(
-    `INSERT INTO checkout_links (funil, idioma, produto, link)
-     VALUES ('it-gw', 'en', 'front', 'https://go.perfectpay.com.br/PPU38ABC')
+    `INSERT INTO funil_paginas (funil, caminho, nome, ordem) VALUES ('it-gw', 'index.html', 'Front', 10)
+     ON CONFLICT (funil, caminho) DO NOTHING`,
+  );
+  await sql(
+    `INSERT INTO checkout_links (funil, idioma, produto, pagina, link)
+     VALUES ('it-gw', 'en', 'front', 'index.html', 'https://go.perfectpay.com.br/PPU38ABC')
      ON CONFLICT (funil, idioma, produto) DO NOTHING`,
   );
   let r = await rotas.gateway(gateway({}));
@@ -37,11 +41,28 @@ export async function casos({ ok, sql, gateway, rotas }: Api) {
   r = await rotas.gateway(gateway({ funil: "it-gw", idioma: "en", aff: "AFF-QA-GW" }));
   const semCodigo = await r.json();
   ok("liberado mas sem codigo do slot -> 409", r.status === 409, `veio ${r.status}`);
-  ok("409 traz o link puro como rede", typeof semCodigo.url === "string" && semCodigo.url.includes("perfectpay"), String(semCodigo.url));
+  ok("409 não entrega URL pagável sem código", !semCodigo.url, String(semCodigo.url || ""));
 
   // Produtor (sem aff) recebe o link cru.
   r = await rotas.gateway(gateway({ funil: "it-gw", idioma: "en" }));
   const produtor = await r.json();
   ok("produtor recebe o link", r.status === 200 && produtor.ok === true, String(r.status));
   ok("link puro sem codigo aplicado", produtor.aff_aplicado === false, String(produtor.aff_aplicado));
+
+  await sql(
+    `INSERT INTO checkout_links (funil, idioma, produto, pagina, link)
+     VALUES ('it-gw', 'en', 'completo', 'index.html', 'https://go.perfectpay.com.br/PPU38DEF')
+     ON CONFLICT (funil, idioma, produto) DO UPDATE SET pagina = EXCLUDED.pagina, link = EXCLUDED.link`,
+  );
+  r = await rotas.pagina(pagina({ funil: "it-gw", idioma: "en", pagina: "index.html" }));
+  const daPagina = await r.json();
+  ok("pagina devolve os dois checkouts", r.status === 200 && Array.isArray(daPagina.checkouts) && daPagina.checkouts.length === 2, String(daPagina.checkouts && daPagina.checkouts.length));
+
+  r = await rotas.pagina(pagina({ funil: "it-gw", idioma: "en", pagina: "/en/index.html" }));
+  const comIdioma = await r.json();
+  ok("caminho com idioma casa com a pagina cadastrada", r.status === 200 && comIdioma.pagina === "index.html", String(comIdioma.pagina));
+
+  r = await rotas.pagina(pagina({ funil: "it-gw", idioma: "en", pagina: "obrigado.html" }));
+  const fora = await r.json();
+  ok("pagina nao cadastrada -> 404", r.status === 404 && fora.motivo === "pagina_nao_cadastrada", `${r.status} ${fora.motivo}`);
 }

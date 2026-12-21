@@ -21,16 +21,16 @@ export default async function AdminAfiliadosPage() {
   );
   return (
     <>
-      <PageHeader titulo="Afiliados" descricao="Cadastro sem código — o código pertence ao checkout de cada produto" />
-      <div className="fluxo">
-        <b>Como funciona:</b>
-        <span className="passo">1. Cadastre o funil e os produtos</span>
-        <span>→</span>
-        <span className="passo">2. Cadastre o afiliado</span>
-        <span>→</span>
-        <span className="passo">3. Abra o afiliado e atribua o funil com os códigos</span>
-        <span>→</span>
-        <span className="passo">4. O link sai pronto no painel dele</span>
+      <PageHeader titulo="Afiliados" descricao="Gerencie seus afiliados e libere produtos" />
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-muted/50 px-4 py-3 text-sm ring-1 ring-foreground/5">
+        <span className="font-medium text-foreground">Como funciona:</span>
+        <span className="rounded-md bg-background px-2 py-0.5 text-muted-foreground ring-1 ring-foreground/10">1. Cadastre funil e produtos</span>
+        <span className="text-muted-foreground">→</span>
+        <span className="rounded-md bg-background px-2 py-0.5 text-muted-foreground ring-1 ring-foreground/10">2. Cadastre o afiliado</span>
+        <span className="text-muted-foreground">→</span>
+        <span className="rounded-md bg-background px-2 py-0.5 text-muted-foreground ring-1 ring-foreground/10">3. Atribua funil e códigos</span>
+        <span className="text-muted-foreground">→</span>
+        <span className="rounded-md bg-background px-2 py-0.5 text-muted-foreground ring-1 ring-foreground/10">4. Link pronto no painel</span>
       </div>
       <AfiliadosAdmin afiliados={afiliados.map((a) => ({ ...a, id: Number(a.id) }))} />
     </>

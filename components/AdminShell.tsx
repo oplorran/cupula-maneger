@@ -22,6 +22,12 @@ const MENU: GrupoNavegacao[] = [
       { href: "/admin/pixels", label: "Pixels do produtor", icone: ICONES.pixels },
     ],
   },
+  {
+    rotulo: "Documentação",
+    itens: [
+      { href: "/admin/regras", label: "Regras de negócio", icone: ICONES.regras },
+    ],
+  },
 ];
 
 /** rótulos por segmento: a trilha precisa de nome legível, não do slug */
@@ -34,6 +40,7 @@ const ROTULOS: Record<string, string> = {
   dominios: "Domínios",
   pixels: "Pixels do produtor",
   catalogo: "Catálogo",
+  regras: "Regras de negócio",
 };
 
 /**

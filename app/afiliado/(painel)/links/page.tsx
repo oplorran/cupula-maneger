@@ -23,6 +23,7 @@ export default async function AfiliadoLinksPage() {
 
       <TesteCheckout
         funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url }))}
+        produtos={checkouts.map((c) => ({ funil: c.funil, idioma: c.idioma, produto: c.produto }))}
         codigo={s.codigoDivulgacao}
       />
 

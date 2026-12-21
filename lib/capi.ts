@@ -9,10 +9,13 @@ import {
   hostEhAfiliado,
   hostDoCodigo,
   pixelDoHost,
+  pixelDoProduto,
   pixelDoProdutor,
+  pixelDaPagina,
   funilDoHost,
   type Pixel,
 } from "./pixel-resolver";
+import { enviarTikTok } from "./tiktok";
 
 /**
  * Motor CAPI (Meta Conversions API, Graph v21.0).
@@ -33,6 +36,8 @@ type Opcoes = {
   accessToken?: string | null;
   testEventCode?: string | null;
   extraPixels?: Pixel[];
+  /** Status do domínio no momento da visita (RN033): 'ativo' mantém o pixel. */
+  statusNoVinculo?: string | null;
 };
 
 function apiVersion() {
@@ -134,16 +139,13 @@ async function escolherPixels(funil: string, url: string, host: string, opcoes: 
   const h = host || hostDaUrl(url);
   const lingua = (opcoes.language || "en").toLowerCase();
   const pixels: Pixel[] = [];
-  if (opcoes.pixelIds?.length && opcoes.accessToken) {
-    pixels.push(...opcoes.pixelIds.map((id) => ({ id, token: opcoes.accessToken as string, name: `Custom Pixel ${id}` })));
-  }
 
   // O pixel segue o dominio. Se o dominio for de afiliado e estiver sem token,
   // herda o do produtor: antes o evento nao saia para ninguem, em silencio.
   let doHost: Pixel | null = null;
   let hostDeAfiliado = false;
   if (h) {
-    doHost = await pixelDoHost(h).catch(() => null);
+    doHost = await pixelDoHost(h, { statusNoVinculo: opcoes.statusNoVinculo }).catch(() => null);
     if (!doHost) hostDeAfiliado = await hostEhAfiliado(h).catch(() => false);
   }
   const produtor = funil ? await pixelDoProdutor(funil, lingua).catch(() => null) : null;
@@ -265,12 +267,14 @@ async function registrarLog(entrada: {
   erro: string;
   /** Pedido da venda, quando o evento vem do webhook. Amarra o log ao histórico. */
   pedido?: string | null;
+  /** Host cujo pixel recebeu o evento (RN036). */
+  host?: string | null;
 }) {
   await sql(
     `INSERT INTO capi_event_logs
       (event_name, event_id, content_name, funnel, funnel_language, audiencia, event_source_url,
-       pixel_id, pixel_name, fb_success, fb_events_received, valor, moeda, fbc, fbp, ip_address, email, erro, pedido)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+       pixel_id, pixel_name, fb_success, fb_events_received, valor, moeda, fbc, fbp, ip_address, email, erro, pedido, host)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
     [
       entrada.eventName, entrada.eventId, entrada.contentName || null, entrada.funnel || null,
       entrada.funnelLanguage || "en", entrada.audiencia || null, entrada.eventSourceUrl || null,
@@ -278,7 +282,7 @@ async function registrarLog(entrada: {
       entrada.principal ? String(entrada.principal.name || "") : null,
       entrada.ok, entrada.recebidos, entrada.valor, entrada.moeda,
       entrada.fbc, entrada.fbp, entrada.ip, entrada.email, entrada.erro || null,
-      entrada.pedido || null,
+      entrada.pedido || null, entrada.host || null,
     ],
   ).catch((e) => {
     // A trilha é auditoria, não caminho crítico: não derruba o envio, mas
@@ -358,14 +362,22 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
   const clientIp = texto(body.clientIp);
   const ip = isIPv6(clientIp) ? clientIp : serverIp;
   const userAgent = headers.get("user-agent") || "";
-  const pixelIds = Array.isArray(body.pixelIds) ? body.pixelIds.map(texto).filter(Boolean) : null;
   const testEventCode = texto(body.test_event_code) || null;
-  const pixels = await escolherPixels(funnel, eventSourceUrl || "", hostReq, {
-    language: funnelLanguage,
-    pixelIds,
-    accessToken: texto(body.accessToken) || null,
-    testEventCode,
-  });
+  const daPagina = await pixelDaPagina({
+    host: hostReq,
+    funil: funnel,
+    idioma: funnelLanguage,
+    slot: texto(body.slot || body.contentName || body.content_name),
+    aff: texto(body.aff || body.ref),
+    productCode: texto(body.product_code || body.productCode),
+  }).catch(() => null);
+  const pixels =
+    daPagina?.fonte === "produto" && daPagina.pixel
+      ? [daPagina.pixel]
+      : await escolherPixels(funnel, eventSourceUrl || "", hostReq, {
+          language: funnelLanguage,
+          testEventCode,
+        });
 
   const custom: Record<string, unknown> = {};
   const value = body.value;
@@ -440,6 +452,25 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
     await enfileirarRetentativa({ ...body, eventName, eventId: idFinal }, hostReq, JSON.stringify(principal?.error || ""));
   }
 
+  // TikTok no mesmo event_id. Falha aqui não muda a resposta da CAPI.
+  await enviarTikTok({
+    eventName,
+    eventId: idFinal,
+    url: eventSourceUrl,
+    email: texto(body.email) || null,
+    phone: texto(body.phone) || null,
+    ip,
+    userAgent,
+    ttp: texto(body.ttp) || null,
+    ttclid: texto(body.ttclid) || null,
+    value: value === undefined || value === "" ? null : Number(value),
+    currency: currency || null,
+    contentName: contentName || null,
+    host: hostReq,
+    funil: funnel,
+    idioma: funnelLanguage,
+  }).catch(() => null);
+
   return Response.json({
     success: true,
     message: `Event ${eventName} sent to CAPI`,
@@ -484,16 +515,39 @@ export async function compraNoCapi(entrada: {
   afiliado: boolean;
   codigo?: string | null;
   clientIp?: string | null;
+  /** Host já resolvido pelo chamador (RN031): tem prioridade sobre url/código. */
+  host?: string | null;
+  /** Status do domínio no momento da visita (RN033); 'ativo' mantém o pixel. */
+  statusNoVinculo?: string | null;
+  /** Código do produto PP (RN039): prioridade máxima na resolução de pixel. */
+  productCode?: string | null;
+  /** Afiliado dono do código (RN039): junto com productCode resolve pixel_produto. */
+  afiliadoId?: number | null;
 }) {
   const lingua = (entrada.idioma || "en").toLowerCase();
-  // O pixel segue o dominio. Se o webhook nao trouxe URL, tenta o dominio do
-  // afiliado dono do codigo: sem isso a venda dele caia no pixel do produtor.
-  let host = hostDaUrl(entrada.url || "");
+
+  // RN039: pixel por produto tem PRIORIDADE. O product.code chega em 95%+
+  // dos webhooks e identifica o pixel sem depender do domínio da venda.
+  const doProduto = await pixelDoProduto(entrada.afiliadoId, entrada.productCode).catch(() => null);
+
+  // Fallback: resolução por domínio (sck > url > código) + produtor.
+  let host = (entrada.host || "").trim();
+  if (!host) host = hostDaUrl(entrada.url || "");
   if (!host && entrada.codigo) {
     host = (await hostDoCodigo(entrada.codigo).catch(() => "")) || "";
   }
   const funil = await funilDoEvento(entrada.funil, host);
-  const pixels = await escolherPixels(funil, entrada.url || "", host, { language: lingua });
+  let pixels: Pixel[];
+  if (doProduto) {
+    // Pixel resolvido pelo produto: não precisa da cadeia de domínio.
+    pixels = [doProduto];
+  } else {
+    // Sem mapeamento produto→pixel: cai no mecanismo de domínio + produtor.
+    pixels = await escolherPixels(funil, entrada.url || "", host, {
+      language: lingua,
+      statusNoVinculo: entrada.statusNoVinculo || null,
+    });
+  }
   const partes = (entrada.nome || "").trim().split(/\s+/).filter(Boolean);
   const { results, eventId } = await enviar(
     "Purchase",
@@ -551,6 +605,7 @@ export async function compraNoCapi(entrada: {
     email: entrada.email,
     erro: ok ? "" : motivo.slice(0, 500),
     pedido: entrada.pedido,
+    host: host || null,
   });
   if (!ok && (semPixel || deveRetentar(results))) {
     await enfileirarRetentativa(
@@ -574,6 +629,13 @@ export async function compraNoCapi(entrada: {
         funnel: funil,
         // Sem isto, o reprocessamento perdia o vinculo com a venda no histórico.
         pedido: entrada.pedido,
+        // Snapshot do vínculo para a retentativa manter o pixel do domínio da
+        // visita (RN033/RN035) e não recalcular por status atual.
+        statusNoVinculo: entrada.statusNoVinculo || null,
+        // RN039: preserva product_code + afiliado_id para a retentativa usar
+        // o mesmo pixel_produto, sem recalcular por domínio.
+        productCode: entrada.productCode || null,
+        afiliadoId: entrada.afiliadoId || null,
       },
       host,
       motivo,
@@ -600,11 +662,19 @@ export async function processarRetentativas(limite = 20) {
     const lingua = texto(p.funnelLanguage || p.language || "en").toLowerCase();
     const funnel = texto(p.funnel || "");
     const url = texto(p.eventSourceUrl) || null;
-    const pixels = await escolherPixels(funnel, url || "", r.host || "", {
-      language: lingua,
-      pixelIds: Array.isArray(p.pixelIds) ? (p.pixelIds as unknown[]).map(texto) : null,
-      accessToken: texto(p.accessToken) || null,
-    });
+    // RN039: retentativa também tenta pixel por produto primeiro.
+    const retryAfiliadoId = typeof p.afiliadoId === "number" ? p.afiliadoId : null;
+    const retryProductCode = texto(p.productCode) || null;
+    const doProdutoRetry = await pixelDoProduto(retryAfiliadoId, retryProductCode).catch(() => null);
+    let pixels: Pixel[];
+    if (doProdutoRetry) {
+      pixels = [doProdutoRetry];
+    } else {
+      pixels = await escolherPixels(funnel, url || "", r.host || "", {
+        language: lingua,
+        statusNoVinculo: texto(p.statusNoVinculo) || null,
+      });
+    }
     const custom: Record<string, unknown> = {};
     if (p.value !== undefined && p.value !== null && p.value !== "") custom.value = Number(p.value);
     if (texto(p.currency)) custom.currency = texto(p.currency);
@@ -668,6 +738,7 @@ export async function processarRetentativas(limite = 20) {
     email: texto(p.email) || null,
     erro: ok ? "" : motivo.slice(0, 500),
     pedido: texto(p.pedido) || texto(p.externalId) || null,
+    host: r.host || null,
   });
   if (!ok && (semPixel || deveRetentar(results))) {
     // Reprocessamento ainda sem pixel: enfileirar criaria linha nova e a atual

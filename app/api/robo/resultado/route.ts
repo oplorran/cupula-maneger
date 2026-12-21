@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     const lista = (v: unknown) =>
       (Array.isArray(v) ? v : []).map((x) => String(x ?? "").trim()).filter(Boolean);
 
-    const r = avaliar(esperado, {
+    const r = await avaliar(esperado, {
       checkout: String(b.checkout || "").trim(),
       pixels: lista(b.pixels),
       capi: lista(b.capi),

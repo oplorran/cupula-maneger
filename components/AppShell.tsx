@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
+  BookOpen,
   ChevronRight,
   GitBranch,
   Globe,
@@ -15,6 +16,7 @@ import {
 
 import { AlternarTema } from "@/components/AlternarTema";
 import { MenuUsuario } from "@/components/ui/menu-usuario";
+import { useUltimoDegrau } from "@/components/ui/trilha-contexto";
 
 export interface ItemNavegacao {
   href: string;
@@ -64,6 +66,24 @@ function normalizar(caminho: string) {
   return caminho.length > 1 ? caminho.replace(/\/+$/, "") : caminho;
 }
 
+/**
+ * Troca o último degrau pelo nome que a página publicou.
+ *
+ * A URL de uma ficha só tem o id, então a trilha mostraria "Afiliados › 11".
+ * O nome vem do contexto (`useRotuloTrilha`) e substitui o id. Quebra de
+ * expectativa à parte, é o único jeito de o shell — client — saber o nome sem
+ * a página reescrever a trilha inteira.
+ */
+function comUltimoDegrau(
+  trilha: { rotulo: string; href?: string }[],
+  degrau: string | null,
+): { rotulo: string; href?: string }[] {
+  if (!degrau || trilha.length === 0) return trilha;
+  const ultimo = trilha[trilha.length - 1];
+  if (ultimo.rotulo === degrau) return trilha;
+  return [...trilha.slice(0, -1), { rotulo: degrau, href: ultimo.href }];
+}
+
 export function AppShell({
   children,
   grupos,
@@ -76,6 +96,7 @@ export function AppShell({
   trilha,
 }: AppShellProps) {
   const caminho = normalizar(usePathname() || "");
+  const ultimoDegrau = useUltimoDegrau();
   const router = useRouter();
 
   async function sair() {
@@ -129,8 +150,8 @@ export function AppShell({
           <div className="topo-linha">
             <nav className="topo-trilha" aria-label="Trilha de navegação">
               <ol>
-                {trilha.map((t, i) => {
-                  const ultimo = i === trilha.length - 1;
+                {comUltimoDegrau(trilha, ultimoDegrau).map((t, i, arr) => {
+                  const ultimo = i === arr.length - 1;
                   return (
                     <li key={`${t.rotulo}-${i}`}>
                       {ultimo || !t.href ? (
@@ -174,4 +195,5 @@ export const ICONES = {
   eventos: <Radio />,
   dominios: <Globe />,
   pixels: <Tags />,
+  regras: <BookOpen />,
 };

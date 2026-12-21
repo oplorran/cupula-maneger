@@ -2,6 +2,27 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+
+import {
+  Alert,
+  Button,
+  ButtonLink,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+  Mono,
+  StatusBadge,
+  Table,
+  TableWrap,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+} from "@/components/ui";
 import { linkDoProduto as linkDe } from "@/lib/link-produto";
 
 type Produto = { idioma: string; slot: string; link: string; plataforma: string; codigo: string };
@@ -74,130 +95,166 @@ export function AfiliadoAtribuicao({
 
   if (!funis.length) {
     return (
-      <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-        <h2>Funis atribuídos</h2>
-        <p className="text-sm text-muted-foreground m-0 mb-3" style={{ marginBottom: 0 }}>Nenhum funil cadastrado ainda. Cadastre em <b>Funis</b> antes de atribuir.</p>
-      </div>
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>Funis atribuídos</CardTitle>
+          <CardDescription>
+            Nenhum funil cadastrado ainda. Cadastre em <b>Funis</b> antes de atribuir.
+          </CardDescription>
+        </CardHeader>
+      </Card>
     );
   }
 
   return (
-    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-      <h2>Funis atribuídos</h2>
-      <p className="text-sm text-muted-foreground m-0 mb-3">
-        Abra o funil, informe o código de cada produto e salve. Liberar um funil <b>sem</b> o código do upsell faz a venda
-        desse passo entrar como tráfego do produtor.
-      </p>
-      {erro && <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive dark:bg-destructive/20" role="alert">{erro}</div>}
-      {msg && <div className="mb-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success dark:bg-success/20" role="status">{msg}</div>}
+    <Card className="mb-4">
+      <CardHeader>
+        <CardTitle>Funis atribuídos</CardTitle>
+        <CardDescription>
+          Abra o funil, informe o código de cada produto e salve. Liberar um funil <b>sem</b> o código do upsell faz a
+          venda desse passo entrar como tráfego do produtor.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {erro ? <Alert tom="erro">{erro}</Alert> : null}
+        {msg ? <Alert tom="ok">{msg}</Alert> : null}
 
-      {/* `<ul>/<li>` de verdade: antes eram divs com classe de lista, sem papel
-          de lista para o leitor de tela. */}
-      <ul className="lista-limpa">
-        {funis.map((f) => {
-          const expandido = aberto === f.id;
-          return (
-            <li key={f.id}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => setAberto(expandido ? "" : f.id)}>
-                  {expandido ? "Fechar" : "Abrir"}
-                </button>
-                <b>{f.nome}</b> <span className="font-mono text-xs">{f.id}</span>
-                {f.ativo ? <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground marca">funil ativo</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">funil desligado</span>}
-                {f.liberado ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">atribuído</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground neutro">não atribuído</span>}
-                {f.liberado && f.faltando > 0 ? (
-                  <span className="inline-flex h-5 items-center rounded-4xl bg-warning/10 px-2 text-xs font-medium whitespace-nowrap text-warning dark:bg-warning/20">{f.faltando} produto(s) sem código</span>
-                ) : null}
-                <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-                  {f.liberado ? (
-                    <button
-                      className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
-                      disabled={enviando === f.id}
-                      aria-busy={enviando === f.id}
-                      onClick={() => {
-                        // Revogar tira o link do afiliado do ar na hora. Sem
-                        // avisar, ele descobre pelo cliente reclamando.
-                        const comCodigo = f.produtos.filter((p) => p.codigo).length;
-                        const aviso = comCodigo
-                          ? `Revogar ${f.nome}? O link deste funil para de funcionar. Os ${comCodigo} código(s) já preenchidos continuam salvos e voltam se você atribuir de novo.`
-                          : `Revogar ${f.nome}? O link deste funil para de funcionar.`;
-                        if (confirm(aviso)) enviar(f, false);
-                      }}
-                    >
-                      Revogar
-                    </button>
-                  ) : (
-                    <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline pequeno ok" onClick={() => enviar(f, true)} disabled={enviando === f.id} aria-busy={enviando === f.id}>
-                      Atribuir
-                    </button>
-                  )}
-                </span>
-              </div>
-
-              {expandido ? (
-                <div className="mt-3">
-                  {f.produtos.length === 0 ? (
-                    <p className="text-sm text-muted-foreground m-0 mb-3" style={{ margin: 0 }}>
-                      Este funil não tem checkout cadastrado. Cadastre os produtos na tela <b>Funis → {f.nome}</b>.
-                    </p>
-                  ) : (
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full caption-bottom text-sm">
-                        <thead>
-                          <tr><th>Idioma</th><th>Produto</th><th>Plataforma</th><th>Código</th><th>Link pronto</th></tr>
-                        </thead>
-                        <tbody>
-                          {f.produtos.map((p) => {
-                            const link = linkDe(f.base_url, p, valor(f.id, p));
-                            return (
-                              <tr key={chave(f.id, p)}>
-                                <td>{p.idioma}</td>
-                                <td className="font-mono text-xs">{p.slot}</td>
-                                <td>
-                                  <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground">{PLATAFORMA[p.plataforma] || p.plataforma || "-"}</span>
-                                </td>
-                                <td>
-                                  <input
-                                    className="input"
-                                    style={{ minWidth: 140 }}
-                                    placeholder={p.plataforma === "paggins" ? "código da conta" : "PPA…"}
-                                    value={valor(f.id, p)}
-                                    aria-label={`Código de ${p.idioma}/${p.slot}`}
-                                    // Vazio é permitido (apaga), mas avisa antes de
-                                    // salvar: o slot fica vendendo sem atribuição.
-                                    aria-invalid={!valor(f.id, p).trim()}
-                                    onChange={(e) => setRascunho({ ...rascunho, [chave(f.id, p)]: e.target.value })}
-                                  />
-                                  {!valor(f.id, p).trim() ? (
-                                    <span className="block mt-1 text-xs font-semibold text-destructive" style={{ fontWeight: 500 }}>vazio</span>
-                                  ) : null}
-                                </td>
-                                <td>
-                                  {link ? (
-                                    <a className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" href={link} target="_blank" rel="noreferrer">Abrir</a>
-                                  ) : (
-                                    <span className="text-muted-foreground texto-xs">sem site/base</span>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                      <div style={{ marginTop: 10 }}>
-                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" onClick={() => enviar(f, true)} disabled={enviando === f.id} aria-busy={enviando === f.id}>
-                          {enviando === f.id ? "Salvando…" : "Salvar funil"}
-                        </button>
-                      </div>
-                    </div>
-                  )}
+        {/* `<ul>/<li>` de verdade: antes eram divs com classe de lista, sem papel
+            de lista para o leitor de tela. */}
+        <ul className="m-0 grid list-none gap-3 p-0">
+          {funis.map((f) => {
+            const expandido = aberto === f.id;
+            return (
+              <li key={f.id} className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variante="secondary"
+                    tamanho="sm"
+                    onClick={() => setAberto(expandido ? "" : f.id)}
+                  >
+                    {expandido ? "Fechar" : "Abrir"}
+                  </Button>
+                  <span className="font-medium">{f.nome}</span>
+                  <Mono>{f.id}</Mono>
+                  <StatusBadge estado={f.ativo ? "ok" : "neutro"}>{f.ativo ? "funil ativo" : "funil desligado"}</StatusBadge>
+                  <StatusBadge estado={f.liberado ? "info" : "neutro"}>{f.liberado ? "atribuído" : "não atribuído"}</StatusBadge>
+                  {f.liberado && f.faltando > 0 ? (
+                    <StatusBadge estado="aviso">{f.faltando} produto(s) sem código</StatusBadge>
+                  ) : null}
+                  <span className="ml-auto flex gap-1.5">
+                    {f.liberado ? (
+                      <Button
+                        variante="destructive"
+                        tamanho="sm"
+                        disabled={enviando === f.id}
+                        aria-busy={enviando === f.id}
+                        onClick={() => {
+                          // Revogar tira o link do afiliado do ar na hora. Sem
+                          // avisar, ele descobre pelo cliente reclamando.
+                          const comCodigo = f.produtos.filter((p) => p.codigo).length;
+                          const aviso = comCodigo
+                            ? `Revogar ${f.nome}? O link deste funil para de funcionar. Os ${comCodigo} código(s) já preenchidos continuam salvos e voltam se você atribuir de novo.`
+                            : `Revogar ${f.nome}? O link deste funil para de funcionar.`;
+                          if (confirm(aviso)) enviar(f, false);
+                        }}
+                      >
+                        Revogar
+                      </Button>
+                    ) : (
+                      <Button
+                        tamanho="sm"
+                        onClick={() => {
+                          if (!expandido) {
+                            setAberto(f.id);
+                            return;
+                          }
+                          enviar(f, true);
+                        }}
+                        disabled={enviando === f.id}
+                        aria-busy={enviando === f.id}
+                      >
+                        {expandido ? "Salvar e atribuir" : "Atribuir"}
+                      </Button>
+                    )}
+                  </span>
                 </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+
+                {expandido ? (
+                  <div className="mt-3">
+                    {f.produtos.length === 0 ? (
+                      <p className="m-0 text-sm text-muted-foreground">
+                        Este funil não tem checkout cadastrado. Cadastre os produtos na tela <b>Funis → {f.nome}</b>.
+                      </p>
+                    ) : (
+                      <div className="grid gap-3">
+                        <TableWrap>
+                          <Table>
+                            <THead>
+                              <Tr>
+                                <Th>Idioma</Th>
+                                <Th>Produto</Th>
+                                <Th>Plataforma</Th>
+                                <Th>Código</Th>
+                                <Th>Link pronto</Th>
+                              </Tr>
+                            </THead>
+                            <TBody>
+                              {f.produtos.map((p) => {
+                                const link = linkDe(f.base_url, p, valor(f.id, p));
+                                return (
+                                  <Tr key={chave(f.id, p)}>
+                                    <Td>{p.idioma}</Td>
+                                    <Td>
+                                      <Mono>{p.slot}</Mono>
+                                    </Td>
+                                    <Td>
+                                      <StatusBadge estado="neutro">{PLATAFORMA[p.plataforma] || p.plataforma || "-"}</StatusBadge>
+                                    </Td>
+                                    <Td>
+                                      <Input
+                                        className="min-w-36"
+                                        placeholder={p.plataforma === "paggins" ? "código da conta" : "PPA…"}
+                                        value={valor(f.id, p)}
+                                        aria-label={`Código de ${p.idioma}/${p.slot}`}
+                                        // Vazio é permitido (apaga), mas avisa antes de
+                                        // salvar: o slot fica vendendo sem atribuição.
+                                        aria-invalid={!valor(f.id, p).trim()}
+                                        onChange={(e) => setRascunho({ ...rascunho, [chave(f.id, p)]: e.target.value })}
+                                      />
+                                      {!valor(f.id, p).trim() ? (
+                                        <span className="mt-1 block text-xs font-medium text-destructive">vazio</span>
+                                      ) : null}
+                                    </Td>
+                                    <Td>
+                                      {link ? (
+                                        <ButtonLink href={link} variante="secondary" tamanho="sm" target="_blank" rel="noreferrer">
+                                          Abrir
+                                        </ButtonLink>
+                                      ) : (
+                                        <span className="text-xs text-muted-foreground">sem site/base</span>
+                                      )}
+                                    </Td>
+                                  </Tr>
+                                );
+                              })}
+                            </TBody>
+                          </Table>
+                        </TableWrap>
+                        <div>
+                          <Button onClick={() => enviar(f, true)} disabled={enviando === f.id} aria-busy={enviando === f.id}>
+                            {enviando === f.id ? "Salvando…" : "Salvar funil"}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 

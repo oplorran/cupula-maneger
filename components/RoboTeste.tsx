@@ -2,6 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  FormField,
+  Input,
+  Mono,
+  Select,
+  StatusBadge,
+} from "@/components/ui";
+
 type Funil = { id: string; nome: string; base_url: string; idiomas: string[] };
 
 type Evento = { em: number; tipo: string; rotulo: string; detalhe: string };
@@ -19,9 +34,34 @@ const MOTIVOS: Record<string, string> = {
   sessao_expirada: "A sessão do robô expirou. Rode de novo.",
   funil: "Este funil não existe ou está desligado.",
   funil_sem_base_url: "O funil ainda não tem endereço publicado.",
+  url_invalida: "Use uma URL http(s) deste funil, de um domínio ligado a ele, ou local.",
+  funil_nao_liberado: "Esse funil não está liberado para você.",
   banco: "Não foi possível abrir o robô agora.",
   sessao: "Sessão do robô não informada.",
 };
+
+function urlPadrao(base: string, idioma: string) {
+  try {
+    const u = new URL(base);
+    u.pathname = u.pathname.replace(/\/+$/, "") + "/" + (idioma || "en") + "/";
+    u.search = "";
+    u.hash = "";
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
+
+function idiomaDaUrl(url: string, idiomas: string[]) {
+  try {
+    const caminho = new URL(url).pathname;
+    const m = caminho.match(/\/(en|pt|es|fr|it|de|pt-iso|es-iso)(\/|$)/);
+    if (m && idiomas.includes(m[1])) return m[1];
+  } catch {
+    /* URL ainda incompleta enquanto a pessoa digita */
+  }
+  return "";
+}
 
 /**
  * Robô de teste (CS-004).
@@ -38,6 +78,7 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
   const [funil, setFunil] = useState(funis[0]?.id || "");
   const [idioma, setIdioma] = useState(funis[0]?.idiomas[0] || "en");
   const [alvo, setAlvo] = useState("");
+  const [urlEntrada, setUrlEntrada] = useState(urlPadrao(funis[0]?.base_url || "", funis[0]?.idiomas[0] || "en"));
   const [sessao, setSessao] = useState("");
   const [url, setUrl] = useState("");
   const [erro, setErro] = useState("");
@@ -52,6 +93,7 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
   const checkout = useRef("");
   const sessaoAtual = useRef("");
   const jaJulgou = useRef(false);
+  const urlEditada = useRef(false);
 
   const funilSel = funis.find((f) => f.id === funil);
 
@@ -59,6 +101,32 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
   // o estado, e mantém longe um idioma que o funil novo não publica (404).
   const idiomasDisponiveis = funilSel?.idiomas.length ? funilSel.idiomas : ["en"];
   const idiomaEfetivo = idiomasDisponiveis.includes(idioma) ? idioma : idiomasDisponiveis[0];
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const urlQ = String(q.get("url") || "").trim();
+    const idiomaQ = String(q.get("idioma") || "").trim().toLowerCase();
+    const alvoQ = String(q.get("alvo") || "").trim();
+    if (idiomaQ) setIdioma(idiomaQ);
+    if (alvoQ) setAlvo(alvoQ);
+    if (urlQ) {
+      urlEditada.current = true;
+      setUrlEntrada(urlQ);
+      const idiomaUrl = idiomaDaUrl(urlQ, funis[0]?.idiomas || []);
+      if (idiomaUrl) setIdioma(idiomaUrl);
+    }
+  }, [funis]);
+
+  useEffect(() => {
+    if (urlEditada.current) return;
+    const host = window.location.hostname;
+    const local = host === "localhost" || host === "127.0.0.1";
+    if (local && funil === "insta") {
+      setUrlEntrada("http://localhost:3100/" + idiomaEfetivo + "/");
+      return;
+    }
+    setUrlEntrada(urlPadrao(funilSel?.base_url || "", idiomaEfetivo));
+  }, [funil, funilSel?.base_url, idiomaEfetivo]);
 
   async function julgar() {
     if (jaJulgou.current) return;
@@ -91,7 +159,7 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
       const r = await fetch("/api/robo/sessao", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ funil, idioma: idiomaEfetivo, alvo }),
+        body: JSON.stringify({ funil, idioma: idiomaEfetivo, alvo, url: urlEntrada }),
       });
       const d = await r.json();
       if (!d.ok) {
@@ -112,6 +180,12 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
       const d = e.data as Record<string, unknown> | null;
       if (!d || d.cupulaRobo !== 1) return;
       if (!sessaoAtual.current || d.sessao !== sessaoAtual.current) return;
+      try {
+        const origemEsperada = url ? new URL(url).origin : "";
+        if (origemEsperada && e.origin !== origemEsperada) return;
+      } catch {
+        return;
+      }
 
       const tipo = String(d.tipo || "");
       if (!ROTULO[tipo]) return;
@@ -128,7 +202,7 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
     }
     window.addEventListener("message", receber);
     return () => window.removeEventListener("message", receber);
-  }, []);
+  }, [url]);
 
   // Chegar no checkout é o fim útil da jornada: julga na hora, sem esperar o
   // tempo todo. O prazo abaixo cobre o caso de nunca chegar.
@@ -139,7 +213,7 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
 
   useEffect(() => {
     if (!rodando) return;
-    const t = setTimeout(() => julgar(), 20000);
+    const t = setTimeout(() => julgar(), 90000);
     return () => clearTimeout(t);
   }, [rodando]);
 
@@ -151,83 +225,130 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
 
   if (!funis.length) {
     return (
-      <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-        <h2>Robô de teste</h2>
-        <div className="text-muted-foreground">{admin ? "Cadastre um funil para rodar o robô." : "Você ainda não tem funil liberado."}</div>
-      </div>
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>Robô de teste</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="m-0 text-sm text-muted-foreground">
+            {admin ? "Cadastre um funil para rodar o robô." : "Você ainda não tem funil liberado."}
+          </p>
+        </CardContent>
+      </Card>
     );
   }
 
   return (
-    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-      <h2>Robô de teste (CS-004)</h2>
-      <p className="text-sm text-muted-foreground" style={{ marginTop: 0 }}>
-        Abre o funil de verdade e confere se o seu código chega ao checkout, se o pixel é o do seu domínio e se os
-        eventos saem para o CAPI.
-      </p>
+    <Card className="mb-4">
+      <CardHeader>
+        <CardTitle>Robô de teste (CS-004)</CardTitle>
+        <CardDescription>
+          Abre o funil de verdade e confere se o código do produto chega ao checkout, se o pixel é o do domínio e se os
+          eventos saem para o CAPI. Cole a URL com os parâmetros que quiser testar.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <FormField label="Funil" htmlFor="robo-funil" className="mb-0">
+            <Select
+              value={funil}
+              onChange={(e) => {
+                urlEditada.current = false;
+                setFunil(e.target.value);
+              }}
+            >
+              {funis.map((f) => <option key={f.id} value={f.id}>{f.nome || f.id}</option>)}
+            </Select>
+          </FormField>
+          <FormField label="Idioma" htmlFor="robo-idioma" className="mb-0">
+            <Select
+              value={idiomaEfetivo}
+              onChange={(e) => {
+                urlEditada.current = false;
+                setIdioma(e.target.value);
+              }}
+            >
+              {idiomasDisponiveis.map((i) => <option key={i} value={i}>{i}</option>)}
+            </Select>
+          </FormField>
+          <FormField label="Usuário ou telefone (opcional)" htmlFor="robo-alvo" className="mb-0">
+            <Input value={alvo} onChange={(e) => setAlvo(e.target.value)} placeholder="@perfil ou telefone" />
+          </FormField>
+        </div>
 
-      <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
-        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Funil
-          <select value={funil} onChange={(e) => setFunil(e.target.value)}>
-            {funis.map((f) => <option key={f.id} value={f.id}>{f.nome || f.id}</option>)}
-          </select>
-        </label>
-        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Idioma
-          <select value={idiomaEfetivo} onChange={(e) => setIdioma(e.target.value)}>
-            {idiomasDisponiveis.map((i) => <option key={i} value={i}>{i}</option>)}
-          </select>
-        </label>
-        <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Usuário ou telefone (opcional)
-          <input value={alvo} onChange={(e) => setAlvo(e.target.value)} placeholder="@perfil ou telefone" />
-        </label>
-      </div>
-
-      <div className="mt-3" style={{ display: "flex", gap: "var(--e-2)", alignItems: "center", flexWrap: "wrap" }}>
-        <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" onClick={iniciar} disabled={rodando || !funil || !idiomaEfetivo}>
-          {rodando ? "Robô rodando..." : "Rodar robô"}
-        </button>
-        {url && <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" onClick={encerrar}>Fechar</button>}
-        {codigo && <span className="font-mono text-sm text-muted-foreground">código: {codigo}</span>}
-      </div>
-
-      {erro && <div className="rounded-sm border border-border bg-muted px-4 py-3 text-sm mb-3 erro mt-3">{erro}</div>}
-
-      {url && (
-        <div className="mt-3">
-          <iframe
-            src={url}
-            title="Robô de teste"
-            style={{ width: "100%", height: 520, border: "1px solid var(--borda)", borderRadius: "var(--r-md)", background: "var(--superficie)" }}
+        <FormField
+          label="URL do funil"
+          htmlFor="robo-url"
+          className="mt-4 mb-0"
+          hint="Pode incluir caminho e parâmetros. Neste painel local o Insta abre em http://localhost:3100/en/. A partir da entrada, preencha o usuário."
+        >
+          <Input
+            id="robo-url"
+            value={urlEntrada}
+            onChange={(e) => {
+              urlEditada.current = true;
+              setUrlEntrada(e.target.value);
+              const idiomaUrl = idiomaDaUrl(e.target.value, idiomasDisponiveis);
+              if (idiomaUrl) setIdioma(idiomaUrl);
+            }}
+            placeholder="https://funil.exemplo/en/?aff=CODIGO"
           />
-        </div>
-      )}
+        </FormField>
 
-      {eventos.length > 0 && (
-        <div className="mt-3">
-          <h3 className="text-sm">Linha do tempo</h3>
-          <ul className="list-none m-0 mt-2 p-0 max-h-[240px] overflow-auto border border-border rounded-sm bg-surface-sunken">
-            {eventos.map((e, i) => (
-              <li key={i}>
-                <span className={`selo ${e.tipo === "checkout" ? "ok" : "neutro"}`}>{e.rotulo}</span>{" "}
-                <span className="font-mono text-sm break-all">{e.detalhe}</span>
-              </li>
-            ))}
-          </ul>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button variante="primary" onClick={iniciar} disabled={rodando || !funil || !idiomaEfetivo || !urlEntrada} carregando={rodando}>
+            {rodando ? "Robô rodando..." : "Rodar robô"}
+          </Button>
+          {url && <Button variante="secondary" onClick={encerrar}>Fechar</Button>}
+          {codigo && <Mono className="text-muted-foreground">código: {codigo}</Mono>}
         </div>
-      )}
 
-      {veredito && (
-        <div className={`alerta ${veredito.ok ? "ok" : "erro"} esp-topo`}>
-          <strong>{veredito.ok ? "Protocolo aprovado" : "Protocolo reprovado"}</strong>
-          {veredito.ok ? (
-            <div className="text-sm">Checkout com o código, pixel do domínio e CAPI identificados.</div>
-          ) : (
-            <ul className="text-sm" style={{ margin: "var(--e-2) 0 0", paddingLeft: "1.2em" }}>
-              {veredito.motivos.map((m, i) => <li key={i}>{m}</li>)}
+        {erro && <Alert tom="erro" papel="alert" className="mt-4">{erro}</Alert>}
+
+        {(url || urlEntrada) && (
+          <div className="mt-4 rounded-md border border-border bg-muted/50 p-3">
+            <p className="m-0 mb-1 text-sm font-semibold text-muted-foreground">URL do teste</p>
+            <Mono className="block break-all">{url || urlEntrada}</Mono>
+          </div>
+        )}
+
+        {url && (
+          <div className="mt-4">
+            <iframe
+              src={url}
+              title="Robô de teste"
+              className="h-[520px] w-full rounded-md border border-border bg-card"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            />
+          </div>
+        )}
+
+        {eventos.length > 0 && (
+          <div className="mt-4">
+            <CardTitle className="mb-2 text-sm">Linha do tempo</CardTitle>
+            <ul className="m-0 max-h-[240px] list-none overflow-auto rounded-md border border-border bg-muted/50 p-2">
+              {eventos.map((e, i) => (
+                <li key={i} className="flex items-center gap-2 py-0.5">
+                  <StatusBadge estado={e.tipo === "checkout" ? "ok" : "neutro"}>{e.rotulo}</StatusBadge>
+                  <Mono className="break-all">{e.detalhe}</Mono>
+                </li>
+              ))}
             </ul>
-          )}
-        </div>
-      )}
-    </div>
+          </div>
+        )}
+
+        {veredito && (
+          <Alert tom={veredito.ok ? "ok" : "erro"} papel="status" titulo={veredito.ok ? "Protocolo aprovado" : "Protocolo reprovado"} className="mt-4">
+            {veredito.ok ? (
+              <p className="m-0 text-sm">Checkout com o código, pixel do domínio e CAPI identificados.</p>
+            ) : (
+              <ul className="m-0 list-disc pl-5 text-sm">
+                {veredito.motivos.map((m, i) => <li key={i}>{m}</li>)}
+              </ul>
+            )}
+          </Alert>
+        )}
+      </CardContent>
+    </Card>
   );
 }

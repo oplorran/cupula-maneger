@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { compraNoCapi } from "@/lib/capi";
 import { sql } from "@/lib/db";
+import { afiliadoDoCodigo } from "@/lib/pixel-resolver";
 import {
   contarAcesso,
   guardarEnriquecimento,
@@ -67,12 +68,22 @@ export async function POST(req: Request) {
         idioma: string | null;
         url: string | null;
         codigo: string | null;
+        host_pixel: string | null;
+        product_code: string | null;
       }>(
         // O alvo é o Purchase que AINDA NÃO levou o fbc. Não basta olhar
         // `fb_success`: no ambiente sem pixel todo envio "falha" e a fila de
         // retentativa é quem resolve — mas enquanto nenhum envio levou o fbc,
         // vale reenviar. Olhar só sucesso nunca fecharia.
-        `SELECT v.pedido, v.email, v.telefone, v.nome, v.valor, v.moeda, v.produto, v.funil, v.idioma, v.url, v.codigo
+        `SELECT v.pedido, v.email, v.telefone, v.nome, v.valor, v.moeda, v.produto, v.funil, v.idioma, v.url, v.codigo, v.product_code,
+                COALESCE(
+                  v.host_pixel,
+                  (SELECT CASE WHEN vd.status_no_vinculo = 'ativo' THEN vd.host END
+                     FROM visitor_dominios vd
+                    WHERE vd.visitor_id = $2
+                      AND vd.criado_em >= now() - interval '30 days'
+                    LIMIT 1)
+                ) AS host_pixel
            FROM vendas v
           WHERE lower(v.email) = $1
             AND v.status = 'approved'
@@ -85,7 +96,7 @@ export async function POST(req: Request) {
             )
           ORDER BY v.criado_em DESC
           LIMIT 3`,
-        [email],
+        [email, visitorId || ""],
       );
       for (const v of pendentes) {
         try {
@@ -104,6 +115,12 @@ export async function POST(req: Request) {
             url: v.url,
             afiliado: Boolean(v.codigo),
             codigo: v.codigo,
+            // RN039: pixel por produto — prioridade máxima no reenvio também.
+            productCode: v.product_code || undefined,
+            afiliadoId: v.codigo ? await afiliadoDoCodigo(v.codigo) : undefined,
+            // RN035: reusa o host que já decidiu o Purchase original, para o
+            // reenvio não cair em outro pixel do mesmo afiliado.
+            host: v.host_pixel || undefined,
             clientIp: ip === "local" ? undefined : ip,
           });
           reenviadas++;

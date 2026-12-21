@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       `SELECT u.id, u.senha_hash, u.ativo
          FROM usuarios u
         WHERE u.email = $1
-          AND EXISTS (SELECT 1 FROM afiliados a WHERE a.usuario_id = u.id)
+          AND EXISTS (SELECT 1 FROM afiliados a WHERE a.usuario_id = u.id AND a.ativo = true)
         LIMIT 1`,
       [email],
     );

@@ -1,4 +1,5 @@
-import { Mono, PageHeader, StatusBadge, Table, TableWrap, TBody, Td, TdVazio, Th, THead, Tr  } from "@/components/ui";
+import { EmptyState, PageHeader } from "@/components/ui";
+import { TabelaEventos, type EventoCapi2 } from "@/components/TabelaEventos";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -9,76 +10,68 @@ export const runtime = "nodejs";
 export default async function AdminEventosPage() {
   if (!(await sessaoAdmin())) return null;
   await garantirSchema();
-  const eventos = await sql<{
-    event_name: string; event_id: string | null; content_name: string | null; funnel: string | null;
-    funnel_language: string | null; audiencia: string | null; pixel_id: string | null; fb_success: boolean;
-    fb_events_received: number | null; valor: string | null; moeda: string | null; email: string | null;
-    erro: string | null; criado_em: string;
-  }>(
+  const eventos = await sql<EventoCapi2>(
     `SELECT event_name, event_id, content_name, funnel, funnel_language, audiencia, pixel_id, fb_success,
             fb_events_received, valor, moeda, email, erro, criado_em
        FROM capi_event_logs ORDER BY criado_em DESC LIMIT 200`,
   );
+  const jornada = await sql<{ event: string; page_url: string | null; funil: string | null; visitor_id: string | null; criado_em: string }>(
+    `SELECT event, page_url, funil, visitor_id, criado_em
+       FROM funnel_events ORDER BY criado_em DESC LIMIT 100`,
+  );
+  const falhas = eventos.filter((e) => !e.fb_success).length;
 
   return (
     <>
-      <PageHeader titulo="Eventos CAPI" descricao="Eventos enviados à Meta (Conversions API) — CS-003" />
+      <PageHeader
+        titulo="Eventos CAPI"
+        descricao="Disparos para a Conversions API da Meta"
+        meta={
+          <>
+            <span>{eventos.length} evento(s) no recorte</span>
+            {falhas > 0 ? <span className="text-destructive">· {falhas} falha(s)</span> : null}
+          </>
+        }
+      />
 
-      <TableWrap className="largo">
-        <Table>
-          <THead>
-            <Tr>
-              <Th>Evento</Th>
-              <Th>Resultado</Th>
-              <Th>Funil</Th>
-              <Th>Idioma</Th>
-              <Th>Pixel</Th>
-              <Th>Valor</Th>
-              <Th>Email</Th>
-              <Th>Erro</Th>
-              <Th>Quando</Th>
-            </Tr>
-          </THead>
-          <TBody>
-            {eventos.length === 0 ? (
-              <TdVazio colunas={9}>
-                Nenhum evento registrado ainda. Os envios aparecem aqui depois do primeiro disparo para a Meta.
-              </TdVazio>
-            ) : (
-              eventos.map((e, i) => (
-                <Tr key={i}>
-                  <Td>
-                    {e.event_name}
-                    {e.event_id ? (
-                      <div className="text-muted-foreground">
-                        <Mono>{e.event_id}</Mono>
-                      </div>
-                    ) : null}
-                  </Td>
-                  <Td>
-                    {e.fb_success ? (
-                      <StatusBadge estado="ok">ok · {e.fb_events_received ?? 1}</StatusBadge>
-                    ) : (
-                      <StatusBadge estado="erro">falha</StatusBadge>
-                    )}
-                  </Td>
-                  <Td>{e.funnel || "-"}</Td>
-                  <Td>{e.funnel_language || "-"}</Td>
-                  <Td>
-                    <Mono>{e.pixel_id || "-"}</Mono>
-                  </Td>
-                  <Td className="tabular-nums">{e.valor ? `R$ ${Number(e.valor).toFixed(2)}` : "-"}</Td>
-                  <Td>{e.email || "-"}</Td>
-                  <Td className="max-w-[260px]">
-                    <Mono>{e.erro ? e.erro.slice(0, 120) : "-"}</Mono>
-                  </Td>
-                  <Td className="whitespace-nowrap">{new Date(e.criado_em).toLocaleString("pt-BR")}</Td>
-                </Tr>
-              ))
-            )}
-          </TBody>
-        </Table>
-      </TableWrap>
+      {eventos.length === 0 ? (
+        <EmptyState
+          variante="pagina"
+          titulo="Nenhum evento enviado"
+          descricao="Os disparos para a Meta aparecem aqui assim que houver tráfego nos funis."
+        />
+      ) : (
+        <TabelaEventos eventos={eventos} />
+      )}
+
+      {jornada.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="mb-3 text-base font-semibold">Jornada do visitante</h2>
+          <p className="mb-4 text-sm text-muted-foreground">Acessos e passos enviados pelo funil, com a URL completa.</p>
+          <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left">
+                  <th className="px-4 py-2 font-semibold">Evento</th>
+                  <th className="px-4 py-2 font-semibold">Funil</th>
+                  <th className="px-4 py-2 font-semibold">URL</th>
+                  <th className="px-4 py-2 font-semibold">Quando</th>
+                </tr>
+              </thead>
+              <tbody>
+                {jornada.map((e, i) => (
+                  <tr key={i} className="border-b border-border/50">
+                    <td className="px-4 py-2">{e.event}</td>
+                    <td className="px-4 py-2">{e.funil || "-"}</td>
+                    <td className="max-w-[28rem] truncate px-4 py-2 font-mono text-xs">{e.page_url || "-"}</td>
+                    <td className="px-4 py-2 text-muted-foreground">{String(e.criado_em).replace("T", " ").slice(0, 19)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }

@@ -4,8 +4,10 @@ import { sql, transaction } from "@/lib/db";
 import { lerPedidoPerfect } from "@/lib/perfectpay";
 import { codigoDeAfiliadoValido } from "@/lib/perfectpay-codigo";
 import { enriquecimentoDoEmail } from "@/lib/enriquecimento";
-import { hostDaUrl, hostDoCodigo } from "@/lib/pixel-resolver";
+import { resolverHostDaVenda } from "@/lib/visitor-dominio";
+import { afiliadoDoCodigo } from "@/lib/pixel-resolver";
 import { garantirSchema } from "@/lib/schema";
+import { compraNoTikTok } from "@/lib/tiktok";
 import {
   autenticarToken,
   ipDoCorpo,
@@ -124,9 +126,23 @@ export async function POST(req: Request) {
 
     // O funil que a PerfectPay manda vem do utm_campaign, que quase nunca é o
     // slug: gravar cru deixava a venda com um funil que não existe e o Purchase
-    // sem pixel. O host (da URL ou do código do afiliado) é o que aponta para
-    // um funil cadastrado, então ele decide.
-    const hostDaVenda = hostDaUrl(pedido.url || "") || (pedido.codigo ? await hostDoCodigo(pedido.codigo).catch(() => "") : "");
+    // sem pixel. O host é o que aponta para um funil cadastrado, então ele
+    // decide — pela ordem da RN031: `sck` (domínio exato da visita) > URL
+    // cadastrada > domínio do código do afiliado (mais antigo).
+    // RN039: resolve o afiliado dono do código para a cadeia produto→pixel.
+    const afiliadoId = pedido.codigo ? await afiliadoDoCodigo(pedido.codigo) : null;
+
+    const resolucao = await resolverHostDaVenda({
+      sck: pedido.sck,
+      url: pedido.url,
+      codigo: pedido.codigo,
+    });
+    const hostDaVenda = resolucao.host;
+    if (resolucao.conflito) {
+      console.warn(
+        `[perfectpay] conflito sck x ref no pedido ${pedido.pedido}: sck=${pedido.sck} afiliado=${resolucao.afiliadoIdSck} ref=${pedido.codigo}`,
+      );
+    }
     // Ordem do funil (RN011): host > ref (já validado) > utm_campaign; o padrão
     // por env só entra sobre o literal "perfectpay", que não é slug e deixava a
     // venda num funil inexistente — logo sem pixel de produtor.
@@ -149,12 +165,12 @@ export async function POST(req: Request) {
         [pedido.pedido],
       ); { /* Reentrega de venda já aprovada: não grava de novo nem dispara Purchase. */ }
       if (pedido.status === "approved" && anterior[0]?.status === "approved") {
-        return "duplicada";
+        return { estado: "duplicada", host: "", origem: "", statusNoVinculo: "" };
       }
 
-      await q(
-        `INSERT INTO vendas (pedido, codigo, email, nome, telefone, produto, valor, comissao, moeda, status, evento, funil, idioma, url, fbc, fbp, payload)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb)
+      const [gravada] = await q<{ host_pixel: string | null; host_origem: string | null }>(
+        `INSERT INTO vendas (pedido, codigo, email, nome, telefone, produto, valor, comissao, moeda, status, evento, funil, idioma, url, fbc, fbp, host_pixel, host_origem, sck, product_code, payload)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::jsonb)
          ON CONFLICT (pedido) DO UPDATE SET
            -- A PerfectPay reentrega: um 'pending' atrasado chegando depois de um
            -- 'approved' rebaixava a venda e ela saía do faturamento. Status
@@ -177,8 +193,39 @@ export async function POST(req: Request) {
            produto = EXCLUDED.produto,
            fbc = COALESCE(EXCLUDED.fbc, vendas.fbc),
            fbp = COALESCE(EXCLUDED.fbp, vendas.fbp),
+           -- RN035: o host do pixel só sobe de precedência (codigo -> url -> sck)
+           -- e nunca é rebaixado por uma reentrega pobre. Depois de uma
+           -- tentativa de Purchase, fica imutável — reenvio/retentativa usam o
+           -- mesmo pixel, sem dupla contagem em datasets diferentes.
+           host_pixel = CASE
+             WHEN vendas.host_pixel IS NULL THEN COALESCE(EXCLUDED.host_pixel, vendas.host_pixel)
+             WHEN EXCLUDED.host_pixel IS NULL THEN vendas.host_pixel
+             WHEN EXISTS (
+               SELECT 1 FROM capi_event_logs c
+                WHERE c.pedido = vendas.pedido AND c.event_name = 'Purchase'
+             ) THEN vendas.host_pixel
+             WHEN vendas.host_origem = 'sck' THEN vendas.host_pixel
+             WHEN EXCLUDED.host_origem = 'sck' THEN EXCLUDED.host_pixel
+             WHEN vendas.host_origem = 'codigo' AND EXCLUDED.host_origem = 'url' THEN EXCLUDED.host_pixel
+             ELSE vendas.host_pixel
+           END,
+           host_origem = CASE
+             WHEN vendas.host_pixel IS NULL THEN COALESCE(EXCLUDED.host_origem, vendas.host_origem)
+             WHEN EXCLUDED.host_pixel IS NULL THEN vendas.host_origem
+             WHEN EXISTS (
+               SELECT 1 FROM capi_event_logs c
+                WHERE c.pedido = vendas.pedido AND c.event_name = 'Purchase'
+             ) THEN vendas.host_origem
+             WHEN vendas.host_origem = 'sck' THEN vendas.host_origem
+             WHEN EXCLUDED.host_origem = 'sck' THEN EXCLUDED.host_origem
+             WHEN vendas.host_origem = 'codigo' AND EXCLUDED.host_origem = 'url' THEN EXCLUDED.host_origem
+             ELSE vendas.host_origem
+           END,
+           sck = COALESCE(EXCLUDED.sck, vendas.sck),
+           product_code = COALESCE(EXCLUDED.product_code, vendas.product_code),
            payload = EXCLUDED.payload,
-           atualizado_em = now()`,
+           atualizado_em = now()
+         RETURNING host_pixel, host_origem`,
         [
           pedido.pedido,
           pedido.credito ? null : pedido.codigo || null,
@@ -196,13 +243,22 @@ export async function POST(req: Request) {
           pedido.url,
           pedido.fbc || enriquecido?.fbc || null,
           pedido.fbp || enriquecido?.fbp || null,
+          hostDaVenda || null,
+          resolucao.origem || null,
+          pedido.sck || null,
+          pedido.productCode || null,
           JSON.stringify(payload),
         ],
       );
-      return "gravada";
+      return {
+        estado: "gravada",
+        host: gravada?.host_pixel || "",
+        origem: gravada?.host_origem || "",
+        statusNoVinculo: resolucao.origem === "sck" ? resolucao.statusNoVinculo : "",
+      };
     });
 
-    if (decidir === "duplicada") {
+    if (decidir.estado === "duplicada") {
       return NextResponse.json({ ok: true, received: true, deduped: true });
     }
 
@@ -227,6 +283,13 @@ export async function POST(req: Request) {
           url: pedido.url,
           afiliado: Boolean(pedido.codigo),
           codigo: pedido.codigo,
+          // RN039: pixel por produto — prioridade máxima.
+          productCode: pedido.productCode || undefined,
+          afiliadoId: afiliadoId || undefined,
+          // Host já resolvido e persistido (RN031/RN035): fallback quando não
+          // há pixel_produto. O CAPI não recalcula por conta própria.
+          host: decidir.host || undefined,
+          statusNoVinculo: decidir.statusNoVinculo || undefined,
           // IP de quem comprou: o do enriquecimento (navegador) vale mais que o
           // do proxy, que o RN014 já prefere evitar quando há melhor.
           clientIp: ip || enriquecido?.ip || undefined,
@@ -235,6 +298,24 @@ export async function POST(req: Request) {
         // A venda ja esta gravada: falha de CAPI nao pode derrubar o webhook
         // (a PerfectPay reentregaria e a venda voltaria). Loga e segue.
         console.error("[perfectpay] capi", erro instanceof Error ? erro.message : erro);
+      }
+      try {
+        await compraNoTikTok({
+          email: pedido.email,
+          phone: pedido.telefone,
+          valor: pedido.valor,
+          moeda: pedido.moeda,
+          produto: pedido.produto,
+          pedido: pedido.pedido,
+          url: pedido.url,
+          host: decidir.host || undefined,
+          funil,
+          idioma: pedido.idioma,
+          codigo: pedido.codigo,
+          clientIp: ip || enriquecido?.ip || undefined,
+        });
+      } catch (erro) {
+        console.error("[perfectpay] tiktok", erro instanceof Error ? erro.message : erro);
       }
     }
 

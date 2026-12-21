@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { processarRetentativas } from "@/lib/capi";
 import { sql } from "@/lib/db";
+import { expurgarVisitorDominios } from "@/lib/visitor-dominio";
 
 export const dynamic = "force-dynamic";
 
@@ -41,8 +42,11 @@ export async function GET(req: Request) {
     const expirados = await sql<{ id: number }>(
       `DELETE FROM webhook_logs WHERE criado_em < now() - interval '30 days' RETURNING id`,
     );
+    // RN034: vínculo visitante->domínio fora da janela de retenção. Venda já
+    // persistida mantém o `host_pixel` (RN035), então expurgar não muda pixel.
+    const vinculosExpirados = await expurgarVisitorDominios().catch(() => 0);
     const r = await processarRetentativas(limite);
-    return NextResponse.json({ ok: true, expurgados: expirados.length, ...r });
+    return NextResponse.json({ ok: true, expurgados: expirados.length, vinculosExpirados, ...r });
   } catch {
     return NextResponse.json({ ok: false, motivo: "banco" }, { status: 500 });
   }

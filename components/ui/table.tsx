@@ -22,7 +22,13 @@ export function Table({ className, ...props }: React.ComponentPropsWithoutRef<"t
 }
 
 export function THead({ className, ...props }: React.ComponentPropsWithoutRef<"thead">) {
-  return <thead data-slot="thead" className={cn("[&_tr]:border-b", className)} {...props} />;
+  return (
+    <thead
+      data-slot="thead"
+      className={cn("[&_tr]:border-b [&_tr]:bg-muted/50 [&_tr:hover]:bg-muted/50", className)}
+      {...props}
+    />
+  );
 }
 
 export function TBody({ className, ...props }: React.ComponentPropsWithoutRef<"tbody">) {
@@ -40,8 +46,9 @@ export function Tr({ className, ...props }: React.ComponentPropsWithoutRef<"tr">
 }
 
 /**
- * Cabeçalho de coluna no molde da referência: `h-14`, texto mudo, primeira
- * célula recuada. `scope="col"` mantém a leitura por leitor de tela.
+ * Cabeçalho de coluna no molde da referência: `h-14`, 14px, peso 500, texto
+ * mudo, primeira célula recuada. `scope="col"` mantém a leitura por leitor de
+ * tela.
  */
 export function Th({ className, ...props }: React.ComponentPropsWithoutRef<"th">) {
   return (
@@ -49,7 +56,7 @@ export function Th({ className, ...props }: React.ComponentPropsWithoutRef<"th">
       data-slot="th"
       scope="col"
       className={cn(
-        "h-14 px-2 text-left text-xs font-normal whitespace-nowrap text-muted-foreground first:pl-4",
+        "h-14 px-2 text-left text-sm font-medium whitespace-nowrap text-muted-foreground first:pl-4",
         className,
       )}
       {...props}
@@ -59,7 +66,7 @@ export function Th({ className, ...props }: React.ComponentPropsWithoutRef<"th">
 
 export function Td({ className, ...props }: React.ComponentPropsWithoutRef<"td">) {
   return (
-    <td data-slot="td" className={cn("px-2 py-3 align-middle first:pl-4", className)} {...props} />
+    <td data-slot="td" className={cn("px-2 py-2 align-middle first:pl-4", className)} {...props} />
   );
 }
 

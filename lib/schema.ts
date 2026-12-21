@@ -6,7 +6,8 @@ import { hashSenha } from "./senha";
  *
  * Entidades (CS-001..CS-016):
  *  - funis            cada funil cadastrado (id, nome, projeto/site, base_url)
- *  - checkout_links   checkouts por funil/idioma/produto (CS-005/CS-006)
+ *  - funil_paginas    páginas de venda do funil (caminho = data-pagina do HTML)
+ *  - checkout_links   checkouts por funil/idioma/produto/página (CS-005/CS-006)
  *  - afiliados        afiliados (identidade interna + acesso, sem codigo de plataforma)
  *  - afiliado_dominios dominios do afiliado + funil + pixel/token cifrados (CS-008..CS-011)
  *  - dominios_sistema dominios do produtor (apontados via MCP da Cupula)
@@ -132,6 +133,98 @@ async function corpoDoSchema(q: typeof sql) {
       PRIMARY KEY (funil, idioma, produto)
     );
     CREATE INDEX IF NOT EXISTS checkout_links_funil_idx ON checkout_links (funil);
+    -- Código do produto na plataforma (PerfectPay product.code). É o que
+    -- amarra o slot da página ao pixel_produto do afiliado.
+    ALTER TABLE checkout_links ADD COLUMN IF NOT EXISTS product_code text;
+    -- Página do funil em que este checkout entra (cta.html, upsell/up1).
+    -- Sem ela a página não sabe quais links buscar: o front pode ter dois.
+    ALTER TABLE checkout_links ADD COLUMN IF NOT EXISTS pagina text NOT NULL DEFAULT '';
+    CREATE INDEX IF NOT EXISTS checkout_links_pagina_idx ON checkout_links (funil, idioma, pagina);
+    UPDATE checkout_links SET pagina = CASE
+      WHEN produto ~ '^up[1-9]$' THEN 'upsell/' || produto
+      WHEN funil = 'insta' AND produto IN ('front','basic','basico','completo','complete') THEN 'cta.html'
+      ELSE 'index.html'
+    END
+    WHERE pagina IS NULL OR pagina = '';
+
+    -- Catálogo de páginas: o checkout escolhe uma linha daqui. O caminho é o
+    -- mesmo que o HTML declara em data-pagina, sem o idioma.
+    CREATE TABLE IF NOT EXISTS funil_paginas (
+      funil text NOT NULL REFERENCES funis(id) ON DELETE CASCADE,
+      caminho text NOT NULL,
+      nome text NOT NULL DEFAULT '',
+      ordem integer NOT NULL DEFAULT 0,
+      criado_em timestamptz NOT NULL DEFAULT now(),
+      atualizado_em timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (funil, caminho)
+    );
+    CREATE INDEX IF NOT EXISTS funil_paginas_funil_ordem_idx ON funil_paginas (funil, ordem, caminho);
+
+    INSERT INTO funil_paginas (funil, caminho, nome, ordem)
+    SELECT DISTINCT c.funil, c.pagina,
+           CASE c.pagina
+             WHEN 'cta.html' THEN 'Front CTA'
+             WHEN 'index.html' THEN 'Front'
+             ELSE c.pagina
+           END,
+           CASE
+             WHEN c.pagina IN ('cta.html', 'index.html') THEN 10
+             WHEN c.pagina ~ '^upsell/up[1-9]$' THEN 20 + substring(c.pagina from 'up([1-9])')::int
+             ELSE 50
+           END
+      FROM checkout_links c
+     WHERE c.pagina <> ''
+       AND EXISTS (SELECT 1 FROM funis f WHERE f.id = c.funil)
+    ON CONFLICT (funil, caminho) DO NOTHING;
+
+    INSERT INTO funil_paginas (funil, caminho, nome, ordem)
+    SELECT 'insta', v.caminho, v.nome, v.ordem
+      FROM (VALUES
+        ('cta.html', 'Front CTA', 10),
+        ('upsell/up1', 'Upsell 1', 21),
+        ('upsell/up2', 'Upsell 2', 22),
+        ('upsell/up3', 'Upsell 3', 23),
+        ('upsell/up4', 'Upsell 4', 24),
+        ('upsell/up5', 'Upsell 5', 25),
+        ('upsell/up6', 'Upsell 6', 26),
+        ('upsell/up7', 'Upsell 7', 27)
+      ) AS v(caminho, nome, ordem)
+     WHERE EXISTS (SELECT 1 FROM funis WHERE id = 'insta')
+    ON CONFLICT (funil, caminho) DO NOTHING;
+
+    UPDATE funil_paginas SET nome = CASE caminho
+      WHEN 'cta.html' THEN 'Front CTA'
+      WHEN 'index.html' THEN 'Front'
+      WHEN 'upsell/up1' THEN 'Upsell 1'
+      WHEN 'upsell/up2' THEN 'Upsell 2'
+      WHEN 'upsell/up3' THEN 'Upsell 3'
+      WHEN 'upsell/up4' THEN 'Upsell 4'
+      WHEN 'upsell/up5' THEN 'Upsell 5'
+      WHEN 'upsell/up6' THEN 'Upsell 6'
+      WHEN 'upsell/up7' THEN 'Upsell 7'
+      ELSE nome
+    END
+    WHERE nome = '' OR nome = caminho;
+
+    ALTER TABLE checkout_links DROP CONSTRAINT IF EXISTS checkout_links_pagina_fk;
+    DO $fkpag$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'checkout_links_pagina_fk' AND connamespace = current_schema()::regnamespace) THEN
+        ALTER TABLE checkout_links
+          ADD CONSTRAINT checkout_links_pagina_fk
+          FOREIGN KEY (funil, pagina) REFERENCES funil_paginas(funil, caminho)
+          ON DELETE CASCADE ON UPDATE CASCADE NOT VALID;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 FROM checkout_links c
+         WHERE c.pagina <> ''
+           AND NOT EXISTS (
+             SELECT 1 FROM funil_paginas p WHERE p.funil = c.funil AND p.caminho = c.pagina
+           )
+      ) THEN
+        ALTER TABLE checkout_links VALIDATE CONSTRAINT checkout_links_pagina_fk;
+      END IF;
+    END $fkpag$;
 
     -- Checkout órfão de funil apagado sumia do painel e seguia sendo servido
     -- pelo gateway. NOT VALID porque já existe legado órfão: passa a valer para
@@ -358,6 +451,8 @@ async function corpoDoSchema(q: typeof sql) {
       dns text,
       pixel_id text,
       pixel_token text,
+      tiktok_pixel_id text,
+      tiktok_token text,
       funil text,
       para_afiliados boolean NOT NULL DEFAULT false,
       criado_em timestamptz NOT NULL DEFAULT now(),
@@ -379,6 +474,8 @@ async function corpoDoSchema(q: typeof sql) {
         ALTER TABLE dominios_sistema VALIDATE CONSTRAINT dominios_sistema_funil_fk;
       END IF;
     END $fk$;
+    ALTER TABLE dominios_sistema ADD COLUMN IF NOT EXISTS tiktok_pixel_id text;
+    ALTER TABLE dominios_sistema ADD COLUMN IF NOT EXISTS tiktok_token text;
 
     CREATE TABLE IF NOT EXISTS vendas (
       id serial PRIMARY KEY,
@@ -452,6 +549,9 @@ async function corpoDoSchema(q: typeof sql) {
     -- Coluna posterior a primeira versao: o log nasceu solto e so agora amarra
     -- na venda. ADD COLUMN IF NOT EXISTS mantem a migracao idempotente.
     ALTER TABLE capi_event_logs ADD COLUMN IF NOT EXISTS pedido text;
+    -- Host cujo pixel recebeu o evento (RN036): prova qual domínio amarrou a
+    -- venda, para comparar com vendas.host_pixel e investigar divergência.
+    ALTER TABLE capi_event_logs ADD COLUMN IF NOT EXISTS host text;
     CREATE INDEX IF NOT EXISTS capi_event_logs_criado_idx ON capi_event_logs (criado_em DESC);
     CREATE INDEX IF NOT EXISTS capi_event_logs_funnel_idx ON capi_event_logs (funnel, criado_em DESC);
     CREATE INDEX IF NOT EXISTS capi_event_logs_pedido_idx ON capi_event_logs (pedido, criado_em DESC) WHERE pedido IS NOT NULL;
@@ -492,6 +592,54 @@ async function corpoDoSchema(q: typeof sql) {
     -- Purchase perde correspondencia. Preenchidos pelo enriquecimento acima.
     ALTER TABLE vendas ADD COLUMN IF NOT EXISTS fbc text;
     ALTER TABLE vendas ADD COLUMN IF NOT EXISTS fbp text;
+    -- Origem do domínio que decidiu o pixel do Purchase (RN031/RN036): host
+    -- efetivo, por qual fonte foi resolvido e o sck recebido. host_pixel é o
+    -- que o CAPI usa e o que o reenvio/retentativa reutiliza (RN035).
+    ALTER TABLE vendas ADD COLUMN IF NOT EXISTS host_pixel text;
+    ALTER TABLE vendas ADD COLUMN IF NOT EXISTS host_origem text;
+    ALTER TABLE vendas ADD COLUMN IF NOT EXISTS sck text;
+
+    -- Vínculo visitante -> domínio (RN030). O checkout da Perfect Pay manda o
+    -- visitor_id no metadata.sck; o tracking do funil manda o host real em
+    -- x-forwarded-host. Guardar o vínculo aqui é o que permite resolver o
+    -- pixel do domínio EXATO que originou a venda quando o afiliado tem mais
+    -- de um domínio (antes o código caía sempre no domínio mais antigo).
+    -- Chaveada por visitor_id: o lookup do webhook é 1 linha por PK.
+    -- Não usa enriquecimentos porque aquela tabela é chaveada por e-mail (não
+    -- existe no início da jornada), tem janela de leitura de 24h e não guarda
+    -- host. status_no_vinculo preserva o status na visita (RN033): domínio
+    -- ativo que depois ficou pendente mantém o pixel do tráfego que recebeu.
+    CREATE TABLE IF NOT EXISTS visitor_dominios (
+      visitor_id text PRIMARY KEY,
+      host text NOT NULL,
+      afiliado_id integer,
+      funil text,
+      status_no_vinculo text,
+      criado_em timestamptz NOT NULL DEFAULT now(),
+      atualizado_em timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS visitor_dominios_atualizado_idx ON visitor_dominios (atualizado_em DESC);
+    CREATE INDEX IF NOT EXISTS visitor_dominios_host_idx ON visitor_dominios (lower(host));
+
+    -- Pixel por PRODUTO do afiliado (RN039). O webhook da Perfect Pay nem
+    -- sempre identifica o domínio da venda, mas SEMPRE traz o product.code
+    -- (PPPBFSK2 etc.). Cada afiliado mapeia seus produtos a um pixel/token
+    -- específico, e o Purchase usa esse mapeamento como primeira fonte.
+    -- product_code é o código da PerfectPay (product.code do payload).
+    CREATE TABLE IF NOT EXISTS pixel_produto (
+      afiliado_id  integer NOT NULL REFERENCES afiliados(id) ON DELETE CASCADE,
+      product_code text    NOT NULL,
+      product_name text    NOT NULL DEFAULT '',
+      pixel_id     text    NOT NULL,
+      pixel_token  text    NOT NULL,
+      criado_em    timestamptz NOT NULL DEFAULT now(),
+      atualizado_em timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (afiliado_id, product_code)
+    );
+    CREATE INDEX IF NOT EXISTS pixel_produto_code_idx ON pixel_produto (product_code);
+
+    -- product_code na venda: rastreabilidade de qual produto PP gerou a venda.
+    ALTER TABLE vendas ADD COLUMN IF NOT EXISTS product_code text;
 
     CREATE TABLE IF NOT EXISTS leads (
       id serial PRIMARY KEY,
@@ -538,10 +686,14 @@ async function corpoDoSchema(q: typeof sql) {
       idioma text NOT NULL DEFAULT 'en',
       pixel_id text NOT NULL DEFAULT '',
       pixel_token text NOT NULL DEFAULT '',
+      tiktok_pixel_id text,
+      tiktok_token text,
       nome text,
       atualizado_em timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY (funil, idioma)
     );
+    ALTER TABLE pixel_produtor ADD COLUMN IF NOT EXISTS tiktok_pixel_id text;
+    ALTER TABLE pixel_produtor ADD COLUMN IF NOT EXISTS tiktok_token text;
     -- Pixel do produtor preso a um funil inexistente fica inalcançável pela
     -- tela (a lista é por funil). CASCADE limpa junto.
     ALTER TABLE pixel_produtor DROP CONSTRAINT IF EXISTS pixel_produtor_funil_fk;
@@ -574,6 +726,19 @@ async function corpoDoSchema(q: typeof sql) {
     );
     CREATE INDEX IF NOT EXISTS robo_sessoes_expira ON robo_sessoes (expira_em);
     ALTER TABLE robo_sessoes ADD COLUMN IF NOT EXISTS codigo text;
+
+    CREATE TABLE IF NOT EXISTS tiktok_event_logs (
+      id serial PRIMARY KEY,
+      event_name text,
+      event_id text,
+      pixel_id text,
+      funil text,
+      sucesso boolean NOT NULL DEFAULT false,
+      erro text,
+      page_url text,
+      criado_em timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS tiktok_event_logs_funil_idx ON tiktok_event_logs (funil, criado_em DESC);
   `);
 
   // Semeadura na MESMA transação do DDL (e já com o schema pronto). Antes ela

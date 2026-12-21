@@ -17,7 +17,7 @@ export default async function AdminFunisPage() {
   );
   return (
     <>
-      <PageHeader titulo="Funis" descricao="Catálogo de funis. O manager não cria site: cadastre o site na Cúpula e aponte aqui (id = FUNNEL_FUNIL_ID)." />
+      <PageHeader titulo="Funis" descricao="Abra o funil para cadastrar as páginas e os checkouts de cada uma." />
       <FunisAdmin funis={funis.map((f) => ({ ...f, ordem: Number(f.ordem), produtos: Number(f.produtos) }))} />
     </>
   );

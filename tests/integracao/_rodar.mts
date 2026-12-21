@@ -87,6 +87,7 @@ function assinar(raw: string, segredo = env.PERFECTPAY_WEBHOOK_SECRET || "segred
 const { POST: postWebhook } = await carregar(join(RAIZ, "app", "api", "webhooks", "perfectpay", "route.ts"));
 const { GET: getPixel } = await carregar(join(RAIZ, "app", "api", "pixel", "route.ts"));
 const { GET: getGateway } = await carregar(join(RAIZ, "app", "api", "checkout", "gateway", "route.ts"));
+const { GET: getPagina } = await carregar(join(RAIZ, "app", "api", "checkout", "pagina", "route.ts"));
 const { POST: postEnrich } = await carregar(join(RAIZ, "app", "api", "enrich-purchase", "route.ts"));
 
 const api = {
@@ -108,6 +109,9 @@ const api = {
   gateway(q: Record<string, string>) {
     return new Request(`http://local/api/checkout/gateway?${new URLSearchParams(q)}`);
   },
+  pagina(q: Record<string, string>) {
+    return new Request(`http://local/api/checkout/pagina?${new URLSearchParams(q)}`);
+  },
   enrich(corpo: Record<string, unknown>, ip = "203.0.113.10") {
     return new Request("http://local/api/enrich-purchase", {
       method: "POST",
@@ -117,7 +121,7 @@ const api = {
   },
 };
 
-const rotas = { webhook: postWebhook, pixel: getPixel, gateway: getGateway, enrich: postEnrich };
+const rotas = { webhook: postWebhook, pixel: getPixel, gateway: getGateway, pagina: getPagina, enrich: postEnrich };
 
 let modulos = [];
 try {

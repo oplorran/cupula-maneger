@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sessaoAdmin, sessaoAfiliado } from "@/lib/auth";
-import { abrirSessaoRobo, fecharSessaoRobo } from "@/lib/robo";
+import { afiliadoPodeFunil } from "@/lib/afiliado-funis";
+import { abrirSessaoRobo, fecharSessaoRobo, sessaoValida, urlPermitidaDoRobo } from "@/lib/robo";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
 
@@ -22,6 +23,7 @@ export async function POST(req: Request) {
     const funil = String(b.funil || "").trim().toLowerCase();
     const idioma = String(b.idioma || "en").trim().toLowerCase() || "en";
     const alvo = String(b.alvo || "").trim();
+    const urlPedida = String(b.url || "").trim();
 
     const af = await sessaoAfiliado();
     const admin = af ? null : await sessaoAdmin();
@@ -33,6 +35,24 @@ export async function POST(req: Request) {
     );
     if (!f[0] || !f[0].ativo) return NextResponse.json({ ok: false, motivo: "funil" }, { status: 404 });
     if (!f[0].base_url) return NextResponse.json({ ok: false, motivo: "funil_sem_base_url" }, { status: 409 });
+    if (af && !(await afiliadoPodeFunil(af.afiliadoId, funil))) {
+      return NextResponse.json({ ok: false, motivo: "funil_nao_liberado" }, { status: 403 });
+    }
+
+    if (urlPedida) {
+      const dominios = af
+        ? await sql<{ host: string }>(
+            `SELECT host FROM afiliado_dominios WHERE funil = $1 AND afiliado_id = $2 AND status = 'ativo'`,
+            [funil, af.afiliadoId],
+          )
+        : await sql<{ host: string }>(
+            `SELECT host FROM afiliado_dominios WHERE funil = $1 AND status = 'ativo'`,
+            [funil],
+          );
+      if (!urlPermitidaDoRobo(urlPedida, f[0].base_url, dominios.map((d) => d.host))) {
+        return NextResponse.json({ ok: false, motivo: "url_invalida" }, { status: 400 });
+      }
+    }
 
     // Pixel: do domínio do afiliado quando existe, senão global. Sem pixel o
     // robô ainda navega, então não é erro — só fica sem checar esse ponto.
@@ -63,6 +83,7 @@ export async function POST(req: Request) {
       baseUrl: f[0].base_url,
       alvo,
       ref: af ? af.codigoDivulgacao : undefined,
+      urlPedida: urlPedida || undefined,
     });
     return NextResponse.json({ ok: true, ...r });
   } catch (erro) {
@@ -73,7 +94,12 @@ export async function POST(req: Request) {
 
 /** Encerra a sessão adiantado (o painel chama ao fechar o robô). */
 export async function DELETE(req: Request) {
+  const af = await sessaoAfiliado();
+  const admin = af ? null : await sessaoAdmin();
+  if (!af && !admin) return NextResponse.json({ ok: false, motivo: "sessao" }, { status: 401 });
   const sessao = new URL(req.url).searchParams.get("sessao") || "";
+  const atual = await sessaoValida(sessao, af?.afiliadoId ?? null);
+  if (!atual) return NextResponse.json({ ok: false, motivo: "sessao_expirada" }, { status: 410 });
   await fecharSessaoRobo(sessao);
   return NextResponse.json({ ok: true });
 }

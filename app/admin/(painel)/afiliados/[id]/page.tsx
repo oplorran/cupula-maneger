@@ -1,8 +1,9 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AfiliadoAtribuicao } from "@/components/AfiliadoAtribuicao";
 import { AfiliadoDados } from "@/components/AdminForms";
-import { ButtonLink, Mono, PageHeader, StatusBadge } from "@/components/ui";import { atribuicoesDoAfiliado } from "@/lib/afiliado-atribuicao";
+import { ButtonLink, Mono, PageHeader, StatusBadge } from "@/components/ui";
+import { useRotuloTrilha } from "@/components/ui/trilha-contexto";
+import { RotuloTrilha } from "@/components/ui/rotulo-trilha";import { atribuicoesDoAfiliado } from "@/lib/afiliado-atribuicao";
 import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
@@ -26,8 +27,24 @@ export default async function AdminAfiliadoPage({ params }: { params: Promise<{ 
   const atribuidos = funis.filter((f) => f.liberado).length;
   const pendentes = funis.filter((f) => f.liberado).reduce((s, f) => s + f.faltando, 0);
 
+  return <ConteudoAfiliado a={a} atribuidos={atribuidos} pendentes={pendentes} funis={funis} />;
+}
+
+/** separado porque `useRotuloTrilha` é hook e a página é async */
+function ConteudoAfiliado({
+  a,
+  atribuidos,
+  pendentes,
+  funis,
+}: {
+  a: { id: number; nome: string | null; email: string; codigo: string; ativo: boolean };
+  atribuidos: number;
+  pendentes: number;
+  funis: Awaited<ReturnType<typeof atribuicoesDoAfiliado>>;
+}) {
   return (
     <>
+      <RotuloTrilha rotulo={a.nome || a.email} />
       <PageHeader
         titulo={a.nome || a.email}
         descricao={a.email}
@@ -36,6 +53,7 @@ export default async function AdminAfiliadoPage({ params }: { params: Promise<{ 
             <span>
               identificação de divulgação <Mono>{a.codigo}</Mono>
             </span>
+            <StatusBadge estado={a.ativo ? "ok" : "neutro"}>{a.ativo ? "ativo" : "desativado"}</StatusBadge>
             {atribuidos ? <span>· {atribuidos} funil(is) atribuído(s)</span> : null}
             {pendentes ? <StatusBadge estado="aviso">{pendentes} produto(s) sem código</StatusBadge> : null}
           </>

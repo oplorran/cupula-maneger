@@ -35,7 +35,8 @@ export function StatusBadge({ estado, children, detalhe, icone, className, ...pr
       title={detalhe}
       aria-description={detalhe}
       className={cn(
-        "inline-flex h-5 w-fit items-center gap-1 rounded-4xl px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+        // raio 6px e altura 22px: a referência não usa pílula em selo de estado
+        "inline-flex h-[22px] w-fit items-center gap-1 rounded-sm px-2 text-xs leading-none font-medium whitespace-nowrap",
         ESTADOS[estado],
         className,
       )}

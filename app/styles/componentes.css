@@ -33,27 +33,7 @@
     margin-bottom: 2px;
   }
 
-  .fluxo {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--e-2);
-    align-items: center;
-    font-size: var(--t-sm);
-    color: var(--mudo);
-    margin-bottom: var(--e-4);
-  }
-
-  .fluxo b {
-    color: var(--texto);
-    font-weight: 600;
-  }
-
-  .fluxo .passo {
-    background: var(--cartao);
-    border: 1px solid var(--borda);
-    border-radius: var(--r-pill);
-    padding: var(--e-1) var(--e-3);
-  }
+  /* .fluxo removido — substituído por Tailwind chips inline na fase 2 */
 
   .grade {
     display: grid;
@@ -335,6 +315,17 @@
   @keyframes girar {
     to {
       transform: rotate(360deg);
+    }
+  }
+
+  /* esqueleto: pulso de opacidade (o `Skeleton` referencia este nome) */
+  @keyframes pulsar {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
     }
   }
 

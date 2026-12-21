@@ -28,6 +28,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-field-border: var(--field-border);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-disabled: var(--disabled-bg);

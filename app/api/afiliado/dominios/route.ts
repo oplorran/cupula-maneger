@@ -14,7 +14,9 @@ async function listarDoAfiliado(afiliadoId: number) {
   const rows = await sql(
     `SELECT id, host, funil, status, cupula_id, nameservers, dns, pixel_id,
             (pixel_token IS NOT NULL AND pixel_token <> '') AS pixel_token_salvo,
-            tiktok_pixel_id, criado_em
+            tiktok_pixel_id,
+            (tiktok_token IS NOT NULL AND tiktok_token <> '') AS tiktok_token_salvo,
+            criado_em
        FROM afiliado_dominios WHERE afiliado_id = $1 ORDER BY id`,
     [afiliadoId],
   );
@@ -29,6 +31,7 @@ async function listarDoAfiliado(afiliadoId: number) {
     pixelId: String(r.pixel_id || ""),
     pixelTokenSalvo: Boolean(r.pixel_token_salvo),
     tiktokId: String(r.tiktok_pixel_id || ""),
+    tiktokTokenSalvo: Boolean(r.tiktok_token_salvo),
     criadoEm: String(r.criado_em || ""),
   }));
 }
@@ -89,8 +92,13 @@ export async function POST(req: Request) {
       const token = temToken ? String(b.pixelToken || "").trim() : "";
       if (token && token.length < 20) return NextResponse.json({ ok: false, motivo: "token" }, { status: 400 });
 
-      const atual = await sql<{ pixel_id: string | null; pixel_token: string | null }>(
-        `SELECT pixel_id, pixel_token FROM afiliado_dominios WHERE host = $1 AND afiliado_id = $2`,
+      const atual = await sql<{
+        pixel_id: string | null;
+        pixel_token: string | null;
+        tiktok_pixel_id: string | null;
+        tiktok_token: string | null;
+      }>(
+        `SELECT pixel_id, pixel_token, tiktok_pixel_id, tiktok_token FROM afiliado_dominios WHERE host = $1 AND afiliado_id = $2`,
         [host, af.id],
       );
       if (!atual[0]) return NextResponse.json({ ok: false, motivo: "vazio" }, { status: 404 });
@@ -99,13 +107,22 @@ export async function POST(req: Request) {
       if (!pixelFinal) return NextResponse.json({ ok: false, motivo: "pixel" }, { status: 400 });
       if (!tokenFinal) return NextResponse.json({ ok: false, motivo: "token" }, { status: 400 });
 
+      const tiktokId = String(b.tiktokId || b.tiktok_pixel_id || "").trim();
+      const tiktokTokenBruto = Object.prototype.hasOwnProperty.call(b, "tiktokToken")
+        ? String(b.tiktokToken || "").trim()
+        : "";
+      const tiktokIdFinal = tiktokId || String(atual[0].tiktok_pixel_id || "");
+      const tiktokTokenFinal = tiktokTokenBruto ? cifrar(tiktokTokenBruto) : String(atual[0].tiktok_token || "");
+
       await sql(
         `UPDATE afiliado_dominios
             SET pixel_id = $2,
                 pixel_token = $3,
+                tiktok_pixel_id = $5,
+                tiktok_token = $6,
                 atualizado_em = now()
           WHERE host = $1 AND afiliado_id = $4`,
-        [host, pixelFinal, tokenFinal, af.id],
+        [host, pixelFinal, tokenFinal, af.id, tiktokIdFinal || null, tiktokTokenFinal || null],
       );
       return NextResponse.json({ ok: true, dominios: await listarDoAfiliado(af.id) });
     }
@@ -147,10 +164,24 @@ export async function POST(req: Request) {
     }
     const dns = cupula.dns || cupula.status || "pending";
     const status = /active|ativo/i.test(dns) ? "ativo" : "pendente";
+    const tiktokId = String(b.tiktokId || b.tiktok_pixel_id || "").trim();
+    const tiktokTokenBruto = String(b.tiktokToken || b.tiktok_token || "").trim();
     await sql(
-      `INSERT INTO afiliado_dominios (afiliado_id, host, funil, status, cupula_id, nameservers, dns, pixel_id, pixel_token)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [af.id, host, funil, status, cupula.id || null, cupula.nameservers.join("\n") || null, dns, pid, cifrar(tokenBruto)],
+      `INSERT INTO afiliado_dominios (afiliado_id, host, funil, status, cupula_id, nameservers, dns, pixel_id, pixel_token, tiktok_pixel_id, tiktok_token)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        af.id,
+        host,
+        funil,
+        status,
+        cupula.id || null,
+        cupula.nameservers.join("\n") || null,
+        dns,
+        pid,
+        cifrar(tokenBruto),
+        tiktokId || null,
+        tiktokTokenBruto ? cifrar(tiktokTokenBruto) : null,
+      ],
     );
     return NextResponse.json({ ok: true, host, status, nameservers: cupula.nameservers, dominios: await listarDoAfiliado(af.id) });
   } catch (erro) {

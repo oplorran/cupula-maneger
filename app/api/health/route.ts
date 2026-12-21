@@ -9,9 +9,9 @@ export async function GET() {
     await garantirSchema();
     const [r] = await sql<{ agora: string }>(`SELECT now()::text AS agora`);
     return NextResponse.json({ ok: true, servico: "cupula-manager", banco: "ok", agora: r.agora });
-  } catch (erro) {
+  } catch {
     return NextResponse.json(
-      { ok: false, servico: "cupula-manager", banco: "erro", erro: erro instanceof Error ? erro.message : "" },
+      { ok: false, servico: "cupula-manager", banco: "erro" },
       { status: 503 },
     );
   }

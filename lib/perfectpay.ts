@@ -41,6 +41,8 @@ export type PedidoPerfect = {
   nome: string | null;
   telefone: string | null;
   produto: string;
+  /** Código do produto na PerfectPay (product.code do payload, ex.: PPPBFSK2). */
+  productCode: string | null;
   valor: number;
   comissao: number;
   moeda: string;
@@ -48,6 +50,11 @@ export type PedidoPerfect = {
   credito: boolean;
   fbc: string | null;
   fbp: string | null;
+  /**
+   * `metadata.sck` = `visitor_id` do lead (RN030/RN038). É a âncora que
+   * identifica o domínio exato da venda quando o afiliado tem vários.
+   */
+  sck: string | null;
   funil: string;
   idioma: string;
   url: string | null;
@@ -172,6 +179,7 @@ export function lerPedidoPerfect(body: Record<string, unknown>): PedidoPerfect {
     nome: customer.full_name ? String(customer.full_name) : null,
     telefone,
     produto: produtoNome,
+    productCode: productCode || null,
     valor: num(body.sale_amount ?? body.amount),
     comissao: num(afiliada?.commission_amount),
     moeda: "BRL",
@@ -179,6 +187,8 @@ export function lerPedidoPerfect(body: Record<string, unknown>): PedidoPerfect {
     credito: ehCredito(produtoNome, external, productCode),
     fbc: normalizarFbc(String(metadata._fbc || metadata.fbc || metadata.fbclid || "")) || null,
     fbp: normalizarFbp(String(metadata._fbp || metadata.fbp || "")) || null,
+    // `sck` carrega o visitor_id; `vid` é o mesmo valor em parte dos funis.
+    sck: String(metadata.sck || metadata.vid || "").trim().slice(0, 128) || null,
     funil: String(metadata.utm_campaign || metadata.src || "perfectpay"),
     idioma: String(metadata.utm_content || metadata.lang || ""),
     url: metadata.url ? String(metadata.url) : null,

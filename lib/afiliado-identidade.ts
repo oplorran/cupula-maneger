@@ -185,9 +185,9 @@ export async function donoDoCodigo(codigo: string): Promise<number | null> {
   const rows = await sql<{ id: number }>(
     `SELECT a.id FROM afiliados a
       WHERE a.ativo = true
-        AND (a.codigo = $1 OR a.codigo_perfectpay = $1
+        AND (upper(a.codigo) = $1 OR upper(a.codigo_perfectpay) = $1
              OR EXISTS (SELECT 1 FROM afiliado_codigos ac
-                         WHERE ac.afiliado_id = a.id AND ac.codigo = $1))
+                         WHERE ac.afiliado_id = a.id AND upper(ac.codigo) = $1))
       LIMIT 1`,
     [alvo],
   );

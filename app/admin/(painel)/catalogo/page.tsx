@@ -142,7 +142,7 @@ export default function CatalogoPage() {
             <MetricCard rotulo="Receita" valor="R$ 1.480" tom="destaque" />
             <MetricCard rotulo="Falhas CAPI" valor="2" tom="alerta" />
           </div>
-          <Card>
+          <Card className="p-6">
             <EmptyState
               titulo="Nenhum domínio"
               descricao="Cadastre um domínio para começar a receber eventos."

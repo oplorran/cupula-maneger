@@ -11,6 +11,8 @@ export async function GET(req: Request) {
   const funil = String(u.searchParams.get("funil") || "").trim().toLowerCase();
   const event = String(u.searchParams.get("event") || "").trim();
   const pedido = String(u.searchParams.get("pedido") || "").trim();
+  const q = String(u.searchParams.get("q") || "").trim().slice(0, 120);
+  const resultado = String(u.searchParams.get("resultado") || "").trim();
   try {
     await garantirSchema();
     const where: string[] = [];
@@ -29,11 +31,18 @@ export async function GET(req: Request) {
       params.push(pedido);
       where.push(`pedido = $${params.length}`);
     }
+    if (resultado === "ok") where.push(`fb_success = true`);
+    if (resultado === "falha") where.push(`fb_success = false`);
+    if (q) {
+      params.push(`%${q}%`);
+      where.push(`(event_name ILIKE $${params.length} OR funnel ILIKE $${params.length} OR event_id ILIKE $${params.length} OR email ILIKE $${params.length} OR content_name ILIKE $${params.length} OR pixel_id ILIKE $${params.length} OR pedido ILIKE $${params.length})`);
+    }
     const clausula = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const filtrado = Boolean(q || funil || event || pedido || resultado);
     const rows = await sql(
       `SELECT id, event_name, event_id, content_name, funnel, funnel_language, audiencia,
               pixel_id, fb_success, fb_events_received, valor, moeda, email, erro, pedido, criado_em
-         FROM capi_event_logs ${clausula} ORDER BY criado_em DESC LIMIT 200`,
+         FROM capi_event_logs ${clausula} ORDER BY criado_em DESC LIMIT ${filtrado ? 500 : 200}`,
       params,
     );
     return NextResponse.json({ ok: true, eventos: rows });

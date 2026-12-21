@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { funilDoHost, hostDaRequisicao } from "@/lib/pixel-resolver";
+import { lembrarDominioDoVisitante } from "@/lib/visitor-dominio";
 import { garantirSchema } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
@@ -14,13 +15,17 @@ export async function POST(req: Request) {
   const funil = String(b.funil || (await funilDoHost(host).catch(() => "")) || "").toLowerCase();
   const email = String(b.email || "").trim().toLowerCase() || null;
   if (!email && !b.phone) return NextResponse.json({ ok: false, motivo: "vazio" }, { status: 400 });
+  // RN030: reforço barato da amarração visitante->domínio (mesmo host/visitante
+  // do /api/track); falha não derruba o lead.
+  const visitorId = String(b.visitor_id || b.visitorId || "").trim();
+  await lembrarDominioDoVisitante(visitorId, host).catch(() => false);
   try {
     await sql(
       `INSERT INTO leads (visitor_id, name, email, phone, country, ip_address, funil, funnel_language, fbc, fbp,
                           utm_source, utm_medium, utm_campaign, utm_content, utm_term)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
       [
-        String(b.visitor_id || b.visitorId || "") || null,
+        visitorId || null,
         String(b.name || "").trim() || null,
         email,
         String(b.phone || "").trim() || null,

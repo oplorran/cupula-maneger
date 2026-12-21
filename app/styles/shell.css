@@ -30,21 +30,21 @@
   }
 
   .sidebar .marca {
-    font-size: var(--t-base);
-    font-weight: 600;
-    color: var(--sidebar-foreground);
-    padding: var(--e-2) var(--e-2) var(--e-4);
-    letter-spacing: -0.01em;
+    font-size: var(--t-lg);
+    font-weight: 700;
+    color: var(--tc-teal-400);
+    padding: var(--e-3) var(--e-2) var(--e-5);
+    letter-spacing: -0.02em;
   }
 
   .sidebar .marca small {
     display: block;
     font-size: var(--t-xs);
-    font-weight: 400;
+    font-weight: 500;
     color: var(--sidebar-muted);
-    letter-spacing: 0;
-    text-transform: none;
-    padding-top: 2px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding-top: 4px;
   }
 
   .nav-menu {
@@ -112,15 +112,30 @@
     outline-offset: 1px;
   }
 
-  /* ativo pelo tom da marca, não por cinza neutro */
+  /* ativo: fundo cheio da marca, texto claro, barra lateral e glow */
   .menu-item.ativo {
+    position: relative;
     background: var(--primary);
     color: var(--primary-foreground);
-    font-weight: 500;
+    font-weight: 600;
+    box-shadow: 0 0 12px color-mix(in oklab, var(--primary) 40%, transparent);
+  }
+
+  .menu-item.ativo::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    translate: 0 -50%;
+    width: 3px;
+    height: 1.25rem;
+    border-radius: 999px;
+    background: var(--tc-teal-300);
   }
 
   .menu-item.ativo .menu-icone {
     opacity: 1;
+    color: var(--primary-foreground);
   }
 
   /* ------- skip link ------- */
@@ -157,8 +172,10 @@
     position: sticky;
     top: 0;
     z-index: var(--z-header);
-    background: var(--card);
+    background: var(--background);
     border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    background: color-mix(in oklab, var(--background) 85%, transparent);
   }
 
   .topo-linha {
@@ -228,7 +245,7 @@
     width: 100%;
     max-width: 90rem;
     margin-inline: auto;
-    padding: var(--e-5) var(--e-4) 4rem;
+    padding: var(--e-6) var(--e-5) 4rem;
   }
 
   /* ------- responsivo -------

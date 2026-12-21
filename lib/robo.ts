@@ -1,6 +1,10 @@
 import { randomBytes } from "node:crypto";
+import { donoDoCodigo } from "./afiliado-identidade";
 import { sql } from "./db";
+import { montarUrlRobo } from "./robo-url";
 import { garantirSchema } from "./schema";
+
+export { montarUrlRobo, urlPadraoDoRobo, urlPermitidaDoRobo } from "./robo-url";
 
 /**
  * Sessões do Robô de teste.
@@ -52,6 +56,7 @@ export async function abrirSessaoRobo(entrada: {
   baseUrl: string;
   alvo: string;
   ref?: string;
+  urlPedida?: string;
 }): Promise<{ sessao: string; url: string; expiraEm: string }> {
   await garantirSchema();
   await expurgarSessoes();
@@ -60,15 +65,15 @@ export async function abrirSessaoRobo(entrada: {
   const base = String(entrada.baseUrl || "").trim();
   if (!base) throw new Error("funil_sem_base_url");
 
-  const url = new URL(base);
-  // Só a origem do funil: o caminho do funil já é a raiz de `baseUrl`.
-  url.pathname = url.pathname.replace(/\/+$/, "") + "/" + entrada.idioma + "/";
-  url.search = "";
-  const q = url.searchParams;
-  q.set("robo", sessao);
-  if (entrada.pixelId) q.set("px", entrada.pixelId);
-  if (entrada.alvo) q.set("alvo", entrada.alvo);
-  if (entrada.ref) q.set("aff", entrada.ref);
+  const url = montarUrlRobo({
+    baseUrl: base,
+    idioma: entrada.idioma,
+    sessao,
+    pixelId: entrada.pixelId,
+    alvo: entrada.alvo,
+    ref: entrada.ref,
+    urlPedida: entrada.urlPedida,
+  });
 
   const [linha] = await sql<{ expira_em: string }>(
     `INSERT INTO robo_sessoes (sessao, afiliado_id, funil, idioma, pixel_id, base_url, alvo, codigo, expira_em)
@@ -77,7 +82,7 @@ export async function abrirSessaoRobo(entrada: {
     [sessao, entrada.afiliadoId, entrada.funil, entrada.idioma, entrada.pixelId, base, entrada.alvo, entrada.ref || "", String(VALIDADE_MINUTOS)],
   );
 
-  return { sessao, url: url.toString(), expiraEm: linha.expira_em };
+  return { sessao, url, expiraEm: linha.expira_em };
 }
 
 /**
@@ -147,23 +152,25 @@ export type Veredito = { ok: boolean; motivos: string[]; eventos: string[] };
  * do afiliado foi aplicado, o pixel usado é o do domínio. Layout muda toda
  * semana e um veredito visual envelhece rápido.
  */
-export function avaliar(
+export async function avaliar(
   esperado: SessaoRobo,
   recebido: { checkout: string; pixels: string[]; capi: string[] },
-): Veredito {
+): Promise<Veredito> {
   const motivos: string[] = [];
 
   if (!recebido.checkout) motivos.push("não chegou ao checkout");
   else {
     try {
       const u = new URL(recebido.checkout);
-      const ref = u.searchParams.get("ref") || u.searchParams.get("aff") || "";
-      // Sem código a venda não credita o afiliado; com código trocado, credita
-      // o afiliado errado — então compara com o código da sessão, não só a
-      // existência do parâmetro. Sessão de admin não tem código: aí não julga.
+      const ref = (u.searchParams.get("ref") || u.searchParams.get("aff") || "").trim();
+      // O link de entrada leva a identidade (`AFF-*` ou código legado). O
+      // checkout Perfect Pay sai com o PPA daquele produto. Os dois creditam
+      // o mesmo afiliado; o veredito aceita qualquer código do dono da sessão.
       if (esperado.codigo) {
         if (!ref) motivos.push("checkout saiu sem o código do afiliado");
-        else if (ref !== esperado.codigo) motivos.push(`checkout saiu com outro código: ${ref}`);
+        else if (!(await codigoDoAfiliadoDaSessao(esperado, ref))) {
+          motivos.push(`checkout saiu com outro código: ${ref}`);
+        }
       }
     } catch {
       motivos.push("URL de checkout inválida");
@@ -180,4 +187,13 @@ export function avaliar(
   if (!eventos.length) motivos.push("nenhum evento enviado ao CAPI");
 
   return { ok: motivos.length === 0, motivos, eventos };
+}
+
+async function codigoDoAfiliadoDaSessao(esperado: SessaoRobo, ref: string): Promise<boolean> {
+  const alvo = ref.trim().toUpperCase();
+  if (!alvo) return false;
+  if (alvo === String(esperado.codigo || "").trim().toUpperCase()) return true;
+  if (!esperado.afiliadoId) return false;
+  const dono = await donoDoCodigo(alvo);
+  return dono === esperado.afiliadoId;
 }

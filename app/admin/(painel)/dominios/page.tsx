@@ -35,7 +35,7 @@ export default async function AdminDominiosPage() {
   }));
   return (
     <>
-      <PageHeader titulo="Domínios do sistema" descricao="Domínios do produtor apontados para a Cúpula via MCP (CS-012)" />
+      <PageHeader titulo="Domínios do sistema" descricao="Domínios conectados aos seus funis" />
       <DominiosSistemaAdmin dominios={dominios} funis={funis.map((f) => ({ ...f, ordem: Number(f.ordem) }))} />
     </>
   );

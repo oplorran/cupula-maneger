@@ -19,7 +19,7 @@ export default async function AdminPixelsPage() {
   );
   return (
     <>
-      <PageHeader titulo="Pixels do produtor" descricao="Fallback de Pixel/Token por funil e idioma quando o domínio não tem configuração própria" />
+      <PageHeader titulo="Pixels do produtor" descricao="Pixel e token CAPI por funil e idioma" />
       <PixelsProdutorAdmin
         pixels={rows.map((r) => ({
           funil: r.funil,

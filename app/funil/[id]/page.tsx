@@ -1,6 +1,27 @@
 import { notFound } from "next/navigation";
-import { ButtonLink, Card, EmptyState, Mono, PageHeader, Table, TableWrap, TBody, Td, Th, THead, Tr } from "@/components/ui";
+import {
+  ButtonLink,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Mono,
+  PageHeader,
+  StatusBadge,
+  Table,
+  TableWrap,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+} from "@/components/ui";
+import { redirect } from "next/navigation";
+
+import { sessaoAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { listarPaginas } from "@/lib/pagina-mapa";
 import { garantirSchema } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +36,7 @@ export const runtime = "nodejs";
  * pública e não de login.
  */
 export default async function FunilPage({ params }: { params: Promise<{ id: string }> }) {
+  if (!(await sessaoAdmin())) redirect("/admin/login");
   const { id } = await params;
   await garantirSchema();
   const funilId = String(id || "").trim().toLowerCase();
@@ -24,13 +46,15 @@ export default async function FunilPage({ params }: { params: Promise<{ id: stri
   );
   if (!rows[0]) notFound();
   const f = rows[0];
-  const checkouts = await sql<{ idioma: string; produto: string; link: string }>(
-    `SELECT idioma, produto, link FROM checkout_links WHERE funil = $1 ORDER BY idioma, produto`,
+  const paginas = await listarPaginas(funilId);
+  const checkouts = await sql<{ idioma: string; produto: string; pagina: string; link: string }>(
+    `SELECT idioma, produto, pagina, link FROM checkout_links WHERE funil = $1 ORDER BY idioma, pagina, produto`,
     [funilId],
   );
 
   const rotas = [
-    { verbo: "GET", rota: `/api/checkout/gateway?funil=${f.id}&idioma=..&slot=..&aff=..`, o: "checkout da página, com o código do afiliado aplicado" },
+    { verbo: "GET", rota: `/api/checkout/pagina?funil=${f.id}&idioma=..&pagina=..&aff=..`, o: "todos os checkouts daquela página" },
+    { verbo: "GET", rota: `/api/checkout/gateway?funil=${f.id}&idioma=..&slot=..&pagina=..&aff=..`, o: "um checkout da página, com o código do afiliado aplicado" },
     { verbo: "GET", rota: "/api/pixel?host=..", o: "pixel do domínio (o token fica só no servidor)" },
     { verbo: "POST", rota: "/api/capi/event", o: "envia eventos para a Meta (CAPI)" },
     { verbo: "POST", rota: "/api/leads", o: "lead do visitante" },
@@ -44,44 +68,99 @@ export default async function FunilPage({ params }: { params: Promise<{ id: stri
         <PageHeader titulo={f.nome} descricao="Funil integrado à Cúpula Manager" meta={<Mono>{f.id}</Mono>} />
 
         <Card className="mb-4">
-          <h2 className="mb-2 text-base font-semibold">Dados do funil</h2>
-          <ul className="m-0 list-none p-0">
-            <li className="border-b border-border py-2 last:border-0">
-              <strong>Projeto:</strong> {f.projeto || "-"}
-            </li>
-            <li className="border-b border-border py-2 last:border-0">
-              <strong>Site na Cúpula:</strong> {f.site_cupula || "-"}
-            </li>
-            <li className="border-b border-border py-2 last:border-0">
-              <strong>URL base:</strong> <Mono>{f.base_url || "-"}</Mono>
-            </li>
-            <li className="py-2">
-              <strong>Situação:</strong> {f.ativo ? "ativo" : "inativo"}
-            </li>
-          </ul>
+          <CardHeader>
+            <CardTitle>Dados do funil</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="m-0 grid gap-3 text-sm">
+              <div className="flex items-baseline gap-3 border-b border-border pb-3">
+                <dt className="w-40 shrink-0 text-muted-foreground">Projeto</dt>
+                <dd className="m-0">{f.projeto || "-"}</dd>
+              </div>
+              <div className="flex items-baseline gap-3 border-b border-border pb-3">
+                <dt className="w-40 shrink-0 text-muted-foreground">Site na Cúpula</dt>
+                <dd className="m-0">{f.site_cupula || "-"}</dd>
+              </div>
+              <div className="flex items-baseline gap-3 border-b border-border pb-3">
+                <dt className="w-40 shrink-0 text-muted-foreground">URL base</dt>
+                <dd className="m-0 break-all"><Mono>{f.base_url || "-"}</Mono></dd>
+              </div>
+              <div className="flex items-baseline gap-3">
+                <dt className="w-40 shrink-0 text-muted-foreground">Situação</dt>
+                <dd className="m-0">
+                  <StatusBadge estado={f.ativo ? "ok" : "neutro"}>{f.ativo ? "ativo" : "inativo"}</StatusBadge>
+                </dd>
+              </div>
+            </dl>
+          </CardContent>
         </Card>
 
         <Card className="mb-4">
-          <h2 className="mb-2 text-base font-semibold">Protocolo de integração (modelo padrão)</h2>
-          <ul className="m-0 list-none p-0">
-            {rotas.map((r) => (
-              <li key={r.rota} className="border-b border-border py-2 last:border-0">
-                <Mono>{`${r.verbo} ${r.rota}`}</Mono> — {r.o}
-              </li>
-            ))}
-          </ul>
+          <CardHeader>
+            <CardTitle>Protocolo de integração</CardTitle>
+            <p className="m-0 text-sm text-muted-foreground">Modelo padrão que todo funil da Cúpula segue.</p>
+          </CardHeader>
+          <CardContent>
+            <ul className="m-0 list-none p-0">
+              {rotas.map((r) => (
+                <li key={r.rota} className="flex flex-wrap items-baseline gap-2 border-b border-border py-2 last:border-0">
+                  <Mono>{`${r.verbo} ${r.rota}`}</Mono>
+                  <span className="text-sm text-muted-foreground">{r.o}</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
         </Card>
 
         <Card className="mb-4">
-          <h2 className="mb-2 text-base font-semibold">Checkouts cadastrados ({checkouts.length})</h2>
+          <CardHeader>
+            <CardTitle>Páginas cadastradas</CardTitle>
+            <p className="m-0 text-sm text-muted-foreground">{paginas.length} página(s) de venda. O HTML declara o mesmo caminho em data-pagina.</p>
+          </CardHeader>
+          {paginas.length === 0 ? (
+            <CardContent>
+              <EmptyState titulo="Nenhuma página" descricao="Este funil ainda não tem página de venda cadastrada." />
+            </CardContent>
+          ) : (
+            <TableWrap>
+              <Table>
+                <THead>
+                  <Tr>
+                    <Th>Nome</Th>
+                    <Th>Caminho</Th>
+                    <Th>Checkouts</Th>
+                  </Tr>
+                </THead>
+                <TBody>
+                  {paginas.map((p) => (
+                    <Tr key={p.caminho}>
+                      <Td>{p.nome}</Td>
+                      <Td><Mono>{p.caminho}</Mono></Td>
+                      <Td>{p.checkouts}</Td>
+                    </Tr>
+                  ))}
+                </TBody>
+              </Table>
+            </TableWrap>
+          )}
+        </Card>
+
+        <Card className="mb-4">
+          <CardHeader>
+            <CardTitle>Checkouts cadastrados</CardTitle>
+            <p className="m-0 text-sm text-muted-foreground">{checkouts.length} produto(s) com link publicado.</p>
+          </CardHeader>
           {checkouts.length === 0 ? (
-            <EmptyState titulo="Nenhum checkout" descricao="Este funil ainda não tem produto cadastrado com código." />
+            <CardContent>
+              <EmptyState titulo="Nenhum checkout" descricao="Este funil ainda não tem produto cadastrado com código." />
+            </CardContent>
           ) : (
             <TableWrap>
               <Table>
                 <THead>
                   <Tr>
                     <Th>Idioma</Th>
+                    <Th>Página</Th>
                     <Th>Produto</Th>
                     <Th>Link</Th>
                   </Tr>
@@ -90,6 +169,7 @@ export default async function FunilPage({ params }: { params: Promise<{ id: stri
                   {checkouts.map((c) => (
                     <Tr key={`${c.idioma}|${c.produto}`}>
                       <Td>{c.idioma}</Td>
+                      <Td>{c.pagina || "-"}</Td>
                       <Td>{c.produto}</Td>
                       <Td className="break-all">
                         <Mono>{c.link || "-"}</Mono>

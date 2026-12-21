@@ -32,10 +32,14 @@ const PLANOS = [
     `INSERT INTO funis (id, nome, projeto, base_url) VALUES ('insta','Insta Boost','insta','http://localhost:3100')
      ON CONFLICT (id) DO UPDATE SET nome = EXCLUDED.nome`,
   );
+  await c.query(
+    `INSERT INTO funil_paginas (funil, caminho, nome, ordem) VALUES ('insta','index.html','Front',10)
+     ON CONFLICT (funil, caminho) DO NOTHING`,
+  );
   for (const [plano, link] of PLANOS) {
     await c.query(
-      `INSERT INTO checkout_links (funil, idioma, produto, link) VALUES ('insta','pt',$1,$2)
-       ON CONFLICT (funil, idioma, produto) DO UPDATE SET link = EXCLUDED.link`,
+      `INSERT INTO checkout_links (funil, idioma, produto, pagina, link) VALUES ('insta','pt',$1,'index.html',$2)
+       ON CONFLICT (funil, idioma, produto) DO UPDATE SET link = EXCLUDED.link, pagina = EXCLUDED.pagina`,
       [plano, link],
     );
   }

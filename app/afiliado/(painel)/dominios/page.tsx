@@ -24,9 +24,9 @@ export default async function AfiliadoDominiosPage() {
   const rows = await sql<{
     id: number; host: string; funil: string; status: string; cupula_id: string | null;
     nameservers: string | null; dns: string | null; pixel_id: string | null; pixel_token: string | null;
-    tiktok_pixel_id: string | null;
+    tiktok_pixel_id: string | null; tiktok_token: string | null;
   }>(
-    `SELECT id, host, funil, status, cupula_id, nameservers, dns, pixel_id, pixel_token, tiktok_pixel_id
+    `SELECT id, host, funil, status, cupula_id, nameservers, dns, pixel_id, pixel_token, tiktok_pixel_id, tiktok_token
        FROM afiliado_dominios WHERE afiliado_id = $1 ORDER BY id`,
     [s.afiliadoId],
   );
@@ -47,6 +47,7 @@ export default async function AfiliadoDominiosPage() {
           pixelId: r.pixel_id || "",
           pixelTokenSalvo: Boolean(decifrar(r.pixel_token || "")),
           tiktokId: r.tiktok_pixel_id || "",
+          tiktokTokenSalvo: Boolean(decifrar(r.tiktok_token || "")),
         }))}
         funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url }))}
       />

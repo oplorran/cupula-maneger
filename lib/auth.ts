@@ -64,8 +64,10 @@ async function lerSessao(papel: "admin" | "afiliado"): Promise<Sessao | null> {
          FROM sessoes s
          JOIN usuarios u ON u.id = s.usuario_id
         WHERE s.id = $1 AND s.expira_em > now() AND u.ativo = true
-          AND ($2 = 'admin'
-               OR EXISTS (SELECT 1 FROM afiliados a WHERE a.usuario_id = u.id))
+          AND (
+            ($2 = 'admin' AND u.papel = 'admin')
+            OR ($2 = 'afiliado' AND EXISTS (SELECT 1 FROM afiliados a WHERE a.usuario_id = u.id AND a.ativo = true))
+          )
         LIMIT 1`,
       [id, papel],
     );

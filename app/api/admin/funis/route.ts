@@ -45,6 +45,16 @@ export async function POST(req: Request) {
     // afiliado não teria link de entrada para divulgar.
     if (!baseUrl && !siteCupula) return NextResponse.json({ ok: false, motivo: "sem_site" }, { status: 400 });
 
+    // Um funil por site/projeto da Cúpula: o mesmo slug de site em dois funis
+    // faria o domínio do afiliado abrir o funil errado.
+    if (siteCupula) {
+      const ocupado = await sql<{ id: string }>(
+        `SELECT id FROM funis WHERE lower(site_cupula) = lower($1) AND id <> $2 LIMIT 1`,
+        [siteCupula, id],
+      );
+      if (ocupado[0]) return NextResponse.json({ ok: false, motivo: "site_em_uso", funil: ocupado[0].id }, { status: 409 });
+    }
+
     // Idiomas publicados: normalizados e sem repetição. Vazio volta para 'en',
     // que é o mínimo que o funil precisa para o gateway servir.
     const idiomas = Array.from(

@@ -1,27 +1,47 @@
 ﻿"use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ExternalLink, Pencil, Trash2 } from "lucide-react";
+
+import {
+  ActionsMenu,
+  Alert,
+  Button,
+  ButtonLink,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CelulaIdentidade,
+  FormField,
+  Input,
+  Mono,
+  Select,
+  Sheet,
+  StatusBadge,
+  Table,
+  TableWrap,
+  TBody,
+  Td,
+  TdVazio,
+  Th,
+  THead,
+  Tr,
+  type ItemMenu,
+} from "@/components/ui";
 
 type Funil = { id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string; produtos?: number };
 
 function Erro({ msg }: { msg: string }) {
   if (!msg) return null;
-  return (
-    <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive dark:bg-destructive/20" role="alert">
-      {msg}
-    </div>
-  );
+  return <Alert tom="erro" papel="alert" className="mb-3">{msg}</Alert>;
 }
 
 function Msg({ msg }: { msg: string }) {
   if (!msg) return null;
-  return (
-    <div className="mb-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success dark:bg-success/20" role="status">
-      {msg}
-    </div>
-  );
+  return <Alert tom="ok" papel="status" className="mb-3">{msg}</Alert>;
 }
 
 export function FunisAdmin({ funis }: { funis: Funil[] }) {
@@ -29,6 +49,7 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
   const [erro, setErro] = useState("");
   const [msg, setMsg] = useState("");
   const [editando, setEditando] = useState<Funil | null>(null);
+  const [sheetAberto, setSheetAberto] = useState(false);
   const [enviando, setEnviando] = useState(false);
 
   async function chamar(payload: Record<string, unknown>) {
@@ -45,12 +66,15 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
       if (!r.ok || d.ok === false) {
         setErro(
           d.motivo === "sem_site"
-            ? "Informe o site na Cúpula ou a URL base: o manager não cria o site, só aponta para ele."
-            : "Não foi possível salvar. Confira os dados (id sem espaços).",
+            ? "Informe o site na Cúpula ou a URL base."
+            : d.motivo === "site_em_uso"
+              ? "Este site da Cúpula já está ligado a outro funil."
+              : "Não foi possível salvar. Confira os dados (id sem espaços).",
         );
         return;
       }
       setEditando(null);
+      setSheetAberto(false);
       router.refresh();
       setMsg(
         d.orfaos
@@ -64,146 +88,195 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
     }
   }
 
+  function abrirNovo() {
+    setEditando(null);
+    setErro("");
+    setSheetAberto(true);
+  }
+
+  function abrirEditar(f: Funil) {
+    setEditando(f);
+    setErro("");
+    setSheetAberto(true);
+  }
+
+  function fecharSheet() {
+    setSheetAberto(false);
+    setEditando(null);
+  }
+
   return (
-    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-      <h2>{editando ? `Editar funil: ${editando.nome}` : "Novo funil"}</h2>
-      <p className="text-sm text-muted-foreground m-0 mb-3">
-        O funil é o site. Cadastre o site na Cúpula e aponte o slug aqui; depois abra <b>Produtos</b> para cadastrar o
-        checkout de cada passo. Sem produto, o funil não vende e o afiliado não tem link.
-      </p>
-      <Erro msg={erro} />
-      <Msg msg={msg} />
-      <form
-        key={editando?.id || "novo"}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          chamar({
-            id: f.get("id"),
-            nome: f.get("nome"),
-            projeto: f.get("projeto"),
-            site_cupula: f.get("site_cupula"),
-            base_url: f.get("base_url"),
-            idiomas: f.get("idiomas"),
-            ativo: f.get("ativo") === "1",
-            ordem: Number(f.get("ordem") || 0),
-          });
-        }}
+    <>
+      <Sheet
+        aberto={sheetAberto}
+        onAbertoChange={(v) => { if (!v) fecharSheet(); }}
+        titulo={editando ? `Editar funil: ${editando.nome}` : "Novo funil"}
+        descricao="Cadastre o site na Cúpula e aponte o slug aqui. Sem produto, o funil não vende."
+        largura="lg"
+        acoes={
+          <>
+            <Button variante="secondary" onClick={fecharSheet} disabled={enviando}>Cancelar</Button>
+            <Button type="submit" form="form-funil" carregando={enviando}>
+              {enviando ? "Salvando…" : editando ? "Salvar" : "Cadastrar"}
+            </Button>
+          </>
+        }
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <fieldset className="m-0 rounded-lg border border-border p-4">
-            <legend className="px-1 text-xs font-medium tracking-[0.4px] text-muted-foreground uppercase">
-              Identidade
-            </legend>
-            <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[150px] [&>label]:mb-0">
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Id (slug)
-                <input name="id" defaultValue={editando?.id || ""} required placeholder="whatsapp" />
-              </label>
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Nome
-                <input name="nome" defaultValue={editando?.nome || ""} required placeholder="WhatsApp Funnel" />
-              </label>
-            </div>
-          </fieldset>
+        <Erro msg={erro} />
+        <form
+          id="form-funil"
+          key={editando?.id || "novo"}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            chamar({
+              id: f.get("id"),
+              nome: f.get("nome"),
+              projeto: f.get("projeto"),
+              site_cupula: f.get("site_cupula"),
+              base_url: f.get("base_url"),
+              idiomas: f.get("idiomas"),
+              ativo: f.get("ativo") === "1",
+              ordem: Number(f.get("ordem") || 0),
+            });
+          }}
+        >
+          <div className="grid gap-4">
+            <fieldset className="m-0 rounded-lg border border-border p-4">
+              <legend className="px-1 text-xs font-medium tracking-[0.4px] text-muted-foreground uppercase">
+                Identidade
+              </legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label="Id (slug)" htmlFor="funil-id" obrigatorio className="mb-0">
+                  <Input name="id" defaultValue={editando?.id || ""} placeholder="whatsapp" readOnly={Boolean(editando)} />
+                </FormField>
+                <FormField label="Nome" htmlFor="funil-nome" obrigatorio className="mb-0">
+                  <Input name="nome" defaultValue={editando?.nome || ""} placeholder="WhatsApp Funnel" />
+                </FormField>
+              </div>
+            </fieldset>
 
-          <fieldset className="m-0 rounded-lg border border-border p-4">
-            <legend className="px-1 text-xs font-medium tracking-[0.4px] text-muted-foreground uppercase">
-              Integração
-            </legend>
-            <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[150px] [&>label]:mb-0">
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Projeto
-                <input name="projeto" defaultValue={editando?.projeto || ""} placeholder="whatsapp-funnel" />
-              </label>
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Site na Cúpula
-                <input name="site_cupula" defaultValue={editando?.site_cupula || ""} placeholder="whatsapp" />
-              </label>
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">URL base
-                <input name="base_url" defaultValue={editando?.base_url || ""} placeholder="https://whatsapp.cupulaserver.online" />
-              </label>
-            </div>
-          </fieldset>
+            <fieldset className="m-0 rounded-lg border border-border p-4">
+              <legend className="px-1 text-xs font-medium tracking-[0.4px] text-muted-foreground uppercase">
+                Integração
+              </legend>
+              <div className="grid gap-3">
+                <FormField label="Projeto" htmlFor="funil-projeto" className="mb-0">
+                  <Input name="projeto" defaultValue={editando?.projeto || ""} placeholder="whatsapp-funnel" />
+                </FormField>
+                <FormField label="Site na Cúpula" htmlFor="funil-site" className="mb-0">
+                  <Input name="site_cupula" defaultValue={editando?.site_cupula || ""} placeholder="whatsapp" />
+                </FormField>
+                <FormField label="URL base" htmlFor="funil-url" className="mb-0">
+                  <Input name="base_url" defaultValue={editando?.base_url || ""} placeholder="https://whatsapp.cupulaserver.online" />
+                </FormField>
+              </div>
+            </fieldset>
 
-          <fieldset className="m-0 rounded-lg border border-border p-4 sm:col-span-2">
-            <legend className="px-1 text-xs font-medium tracking-[0.4px] text-muted-foreground uppercase">
-              Publicação
-            </legend>
-            <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[150px] [&>label]:mb-0">
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Idiomas publicados
-                <input name="idiomas" defaultValue={editando?.idiomas || "en"} placeholder="en,es,pt" />
-              </label>
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs">Ordem
-                <input name="ordem" type="number" defaultValue={editando?.ordem ?? 0} />
-              </label>
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Ativo
-                <select name="ativo" defaultValue={editando ? (editando.ativo ? "1" : "0") : "1"}>
-                  <option value="1">Sim</option>
-                  <option value="0">Não</option>
-                </select>
-              </label>
-            </div>
-          </fieldset>
-        </div>
-        <div className="flex gap-2 mt-3" style={{ marginTop: 14 }}>
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit" disabled={enviando} aria-busy={enviando}>
-            {enviando ? "Salvando…" : editando ? "Salvar" : "Cadastrar"}
-          </button>
-          {editando && (
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="button" onClick={() => setEditando(null)} disabled={enviando}>
-              Cancelar
-            </button>
-          )}
-        </div>
-      </form>
+            <fieldset className="m-0 rounded-lg border border-border p-4">
+              <legend className="px-1 text-xs font-medium tracking-[0.4px] text-muted-foreground uppercase">
+                Publicação
+              </legend>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FormField label="Idiomas" htmlFor="funil-idiomas" className="mb-0">
+                  <Input name="idiomas" defaultValue={editando?.idiomas || "en"} placeholder="en,es,pt" />
+                </FormField>
+                <FormField label="Ordem" htmlFor="funil-ordem" className="mb-0">
+                  <Input name="ordem" type="number" defaultValue={editando?.ordem ?? 0} />
+                </FormField>
+                <FormField label="Ativo" htmlFor="funil-ativo" className="mb-0">
+                  <Select name="ativo" defaultValue={editando ? (editando.ativo ? "1" : "0") : "1"}>
+                    <option value="1">Sim</option>
+                    <option value="0">Não</option>
+                  </Select>
+                </FormField>
+              </div>
+            </fieldset>
+          </div>
+        </form>
+      </Sheet>
 
-      <div className="mt-4 w-full overflow-x-auto">
-        <table className="w-full caption-bottom text-sm">
-          <thead>
-            <tr><th>Id</th><th>Nome</th><th>Projeto</th><th>Site Cúpula</th><th>URL base</th><th>Idiomas</th><th>Produtos</th><th>Ativo</th><th></th></tr>
-          </thead>
-          <tbody>
-            {funis.length === 0 ? (
-              <tr><td colSpan={9} className="text-muted-foreground">Nenhum funil cadastrado.</td></tr>
-            ) : funis.map((f) => (
-              <tr key={f.id}>
-                <td className="font-mono text-xs">{f.id}</td>
-                <td>{f.nome}</td>
-                <td>{f.projeto || "-"}</td>
-                <td>{f.site_cupula || "-"}</td>
-                <td className="font-mono text-xs break-all">{f.base_url || "-"}</td>
-                <td>{f.idiomas || "en"}</td>
-                <td>{f.produtos ? <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground">{f.produtos}</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-warning/10 px-2 text-xs font-medium whitespace-nowrap text-warning dark:bg-warning/20">0 · não vende</span>}</td>
-                <td>{f.ativo ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">sim</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">não</span>}</td>
-                <td style={{ whiteSpace: "nowrap" }}>
-                  <Link className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" href={`/admin/funis/${f.id}`}>Produtos</Link>{" "}
-                  {/* A página /funil/[id] existe desde a CS-007 e não tinha
-                      entrada em lugar nenhum: só o funil sabia o endereço. */}
-                  <a className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" href={`/funil/${f.id}`} target="_blank" rel="noreferrer">Página</a>{" "}
-                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => setEditando(f)}>Editar</button>{" "}
-                  <button
-                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
-                    disabled={enviando}
-                    onClick={() => {
-                      // O funil leva junto checkouts, liberações e códigos: o
-                      // aviso usa o que o SERVIDOR contou (o cliente só tem o
-                      // número de produtos, que é outra coisa).
-                      const impacto = [
-                        `os checkouts cadastrados`,
-                        "os códigos e as liberações dos afiliados",
-                        "os pixels do produtor",
-                      ];
-                      if (confirm(`Remover o funil ${f.id}? Vão junto ${impacto.join(", ")}. Domínios de afiliado ficam sem funil até serem reatribuídos.`)) {
-                        chamar({ remover: true, id: f.id });
-                      }
-                    }}
-                  >
-                    Remover
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <Card>
+        <CardHeader className="flex-row items-center justify-between gap-3">
+          <div className="grid gap-1">
+            <CardTitle>Funis cadastrados</CardTitle>
+            <CardDescription>{funis.length} no total</CardDescription>
+          </div>
+          <Button onClick={abrirNovo}>Novo funil</Button>
+        </CardHeader>
+
+        {msg ? <CardContent><Msg msg={msg} /></CardContent> : null}
+
+        <TableWrap>
+          <Table>
+            <THead>
+              <Tr>
+                <Th>Funil</Th>
+                <Th>Destino</Th>
+                <Th>Idiomas</Th>
+                <Th>Produtos</Th>
+                <Th>Situação</Th>
+                <Th className="w-9" />
+              </Tr>
+            </THead>
+            <TBody>
+              {funis.length === 0 ? (
+                <TdVazio colunas={6}>Nenhum funil cadastrado. Clique em "Novo funil" para começar.</TdVazio>
+              ) : funis.map((f) => (
+                <Tr key={f.id}>
+                  <Td>
+                    <a href={`/admin/funis/${f.id}`} className="no-underline">
+                      <CelulaIdentidade principal={f.nome} secundaria={f.projeto || f.id} />
+                    </a>
+                  </Td>
+                  <Td className="max-w-[16rem]">
+                    <div className="grid gap-0.5">
+                      <Mono className="block truncate" title={f.base_url || undefined}>
+                        {f.base_url || "sem URL"}
+                      </Mono>
+                      <span className="text-xs text-muted-foreground">{f.site_cupula ? `site ${f.site_cupula}` : "sem site"}</span>
+                    </div>
+                  </Td>
+                  <Td className="text-sm">{f.idiomas || "en"}</Td>
+                  <Td>
+                    <a href={`/admin/funis/${f.id}`} className="no-underline">
+                      {f.produtos ? (
+                        <StatusBadge estado="neutro">{f.produtos} produto(s)</StatusBadge>
+                      ) : (
+                        <StatusBadge estado="aviso">0 · não vende</StatusBadge>
+                      )}
+                    </a>
+                  </Td>
+                  <Td>
+                    <StatusBadge estado={f.ativo ? "ok" : "neutro"}>{f.ativo ? "ativo" : "desligado"}</StatusBadge>
+                  </Td>
+                  <Td className="whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-2">
+                    <ButtonLink href={`/admin/funis/${f.id}`} variante="secondary" tamanho="sm">
+                      Abrir
+                    </ButtonLink>
+                    <ActionsMenu
+                      rotulo={`Ações de ${f.nome}`}
+                      itens={[
+                        { rotulo: "Abrir", onSelect: () => { window.location.href = `/admin/funis/${f.id}`; } },
+                        { rotulo: "Ver página", icone: <ExternalLink className="size-4" />, onSelect: () => { window.open(`/funil/${f.id}`, "_blank"); } },
+                        { rotulo: "Editar", icone: <Pencil className="size-4" />, onSelect: () => abrirEditar(f) },
+                        { rotulo: "Remover", icone: <Trash2 className="size-4" />, perigo: true, onSelect: () => {
+                          if (confirm(`Remover o funil ${f.id}? Vão junto os checkouts, códigos e liberações de afiliados.`)) {
+                            chamar({ remover: true, id: f.id });
+                          }
+                        }},
+                      ]}
+                    />
+                    </div>
+                  </Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+        </TableWrap>
+      </Card>
+    </>
   );
 }
 
@@ -254,63 +327,225 @@ export function AfiliadoDados({
   }
 
   return (
-    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-      <h2>Dados do afiliado</h2>
-      {erro && <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive dark:bg-destructive/20" role="alert">{erro}</div>}
-      {msg && <div className="mb-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success dark:bg-success/20" role="status">{msg}</div>}
-      <form
-        key={`${afiliado.id}-${afiliado.nome}-${afiliado.email}`}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          chamar({ nome: f.get("nome"), email: f.get("email"), senha: f.get("senha") }, "Cadastro atualizado.");
-        }}
-      >
-        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Nome
-            <input name="nome" defaultValue={afiliado.nome} required />
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">E-mail de acesso
-            <input name="email" type="email" defaultValue={afiliado.email} required />
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Nova senha (opcional, mín. 8)
-            <input name="senha" type="password" autoComplete="new-password" minLength={8} placeholder="deixe em branco para manter" />
-          </label>
-        </div>
-        <div className="flex gap-2 mt-3">
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit" disabled={enviando} aria-busy={enviando}>
-            {enviando ? "Salvando…" : "Salvar"}
-          </button>
-          <button
-            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline"
-            type="button"
-            disabled={enviando}
-            onClick={() => chamar({ ativo: !afiliado.ativo }, afiliado.ativo ? "Afiliado desativado." : "Afiliado reativado.")}
-          >
-            {afiliado.ativo ? "Desativar afiliado" : "Reativar afiliado"}
-          </button>
-        </div>
-      </form>
-    </div>
+    <Card className="mb-4">
+      <CardHeader>
+        <CardTitle>Dados do afiliado</CardTitle>
+        <CardDescription>Corrigir nome ou e-mail, trocar a senha, desativar o acesso.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {erro ? <Alert tom="erro" papel="alert" className="mb-3">{erro}</Alert> : null}
+        {msg ? <Alert tom="ok" papel="status" className="mb-3">{msg}</Alert> : null}
+        <form
+          key={`${afiliado.id}-${afiliado.nome}-${afiliado.email}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            chamar({ nome: f.get("nome"), email: f.get("email"), senha: f.get("senha") }, "Cadastro atualizado.");
+          }}
+        >
+          <div className="grid gap-4 sm:grid-cols-3">
+            <FormField label="Nome" htmlFor="afiliado-nome" className="mb-0">
+              <Input name="nome" defaultValue={afiliado.nome} required />
+            </FormField>
+            <FormField label="E-mail de acesso" htmlFor="afiliado-email" className="mb-0">
+              <Input name="email" type="email" defaultValue={afiliado.email} required />
+            </FormField>
+            <FormField label="Nova senha" htmlFor="afiliado-senha" hint="Opcional, mínimo 8. Em branco mantém a atual." className="mb-0">
+              <Input name="senha" type="password" autoComplete="new-password" minLength={8} placeholder="deixe em branco para manter" />
+            </FormField>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <Button type="submit" carregando={enviando}>
+              {enviando ? "Salvando…" : "Salvar"}
+            </Button>
+            <Button
+              variante="secondary"
+              disabled={enviando}
+              onClick={() => chamar({ ativo: !afiliado.ativo }, afiliado.ativo ? "Afiliado desativado." : "Afiliado reativado.")}
+            >
+              {afiliado.ativo ? "Desativar afiliado" : "Reativar afiliado"}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
-type ProdutoFunil = { idioma: string; produto: string; link: string; plataforma: string; parametro: string };
+type PaginaFunil = { caminho: string; nome: string; ordem: number; checkouts: number };
+type ProdutoFunil = { idioma: string; produto: string; pagina: string; link: string; plataforma: string; parametro: string; product_code?: string };
 
 /**
- * Produtos do funil: o checkout de cada passo, por idioma.
+ * Páginas de venda do funil. O caminho é o mesmo `data-pagina` do HTML.
+ * O checkout só entra numa página desta lista.
+ */
+export function FunilPaginas({ funilId, paginas }: { funilId: string; paginas: PaginaFunil[] }) {
+  const router = useRouter();
+  const [erro, setErro] = useState("");
+  const [msg, setMsg] = useState("");
+  const [editando, setEditando] = useState<PaginaFunil | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  async function chamar(payload: Record<string, unknown>) {
+    setErro("");
+    setMsg("");
+    setEnviando(true);
+    try {
+      const r = await fetch("/api/admin/paginas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ funil: funilId, ...payload }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) {
+        setErro(
+          d.motivo === "caminho"
+            ? "Informe o caminho da página, sem o idioma. Ex.: cta.html."
+            : d.motivo === "nome"
+              ? "Informe o nome da página."
+              : d.motivo === "pagina_em_uso"
+                ? "Já existe uma página com este caminho neste funil."
+                : d.motivo === "pagina_com_checkout"
+                  ? "Esta página ainda tem checkout. Remova ou mude os checkouts antes."
+                  : "Não foi possível salvar. Confira o nome e o caminho.",
+        );
+        return false;
+      }
+      setEditando(null);
+      setMsg(payload.remover ? "Página removida." : "Página salva.");
+      router.refresh();
+      return true;
+    } catch {
+      setErro("Sem conexão com o servidor.");
+      return false;
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Card className="mb-4">
+      <CardHeader>
+        <CardTitle>{editando ? `Editar página ${editando.caminho}` : "Páginas do funil"}</CardTitle>
+        <CardDescription>
+          Cadastre o caminho de cada tela que vende. O checkout escolhe a página nesta lista.
+          O idioma não entra no caminho: /en/cta.html e /pt/cta.html são a mesma página.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Erro msg={erro} />
+        <Msg msg={msg} />
+        <form
+          key={editando ? editando.caminho : "nova"}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const f = new FormData(form);
+            chamar({
+              caminho: f.get("caminho"),
+              nome: f.get("nome"),
+              ordem: f.get("ordem"),
+              caminhoAtual: editando?.caminho,
+            }).then((ok) => {
+              if (ok && !editando) form.reset();
+            });
+          }}
+        >
+          <div className="grid gap-4 sm:grid-cols-[1fr_1fr_7rem]">
+            <FormField label="Nome" htmlFor="pagina-nome" obrigatorio hint="Nome que aparece na lista e no select do checkout." className="mb-0">
+              <Input name="nome" defaultValue={editando?.nome || ""} placeholder="Front CTA" />
+            </FormField>
+            <FormField label="Caminho" htmlFor="pagina-caminho" obrigatorio hint="Caminho no funil, sem o idioma. Ex.: cta.html, upsell/up1." className="mb-0">
+              <Input name="caminho" defaultValue={editando?.caminho || ""} placeholder="cta.html" readOnly={Boolean(editando)} />
+            </FormField>
+            <FormField label="Ordem" htmlFor="pagina-ordem" hint="Menor número aparece primeiro." className="mb-0">
+              <Input name="ordem" type="number" defaultValue={editando ? String(editando.ordem) : "0"} />
+            </FormField>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <Button type="submit" carregando={enviando}>
+              {enviando ? "Salvando…" : editando ? "Salvar" : "Cadastrar página"}
+            </Button>
+            {editando && (
+              <Button variante="secondary" onClick={() => setEditando(null)} disabled={enviando}>
+                Cancelar
+              </Button>
+            )}
+          </div>
+        </form>
+        <div className="border-t border-border pt-5 pb-2">
+          <p className="mb-3 text-sm font-medium">Páginas cadastradas</p>
+          <TableWrap>
+            <Table>
+              <THead>
+                <Tr>
+                  {["Página", "Checkouts", "Ordem"].map((t) => (
+                    <Th key={t}>{t}</Th>
+                  ))}
+                  <Th className="text-right">Ações</Th>
+                </Tr>
+              </THead>
+              <TBody>
+                {paginas.length === 0 ? (
+                  <TdVazio colunas={4}>Nenhuma página cadastrada. Cadastre o caminho de cada tela (cta.html, upsell/up1) antes dos checkouts.</TdVazio>
+                ) : paginas.map((p) => (
+                  <Tr key={p.caminho}>
+                    <Td>
+                      <CelulaIdentidade principal={p.nome} secundaria={p.caminho} />
+                    </Td>
+                    <Td>
+                      {p.checkouts ? (
+                        <StatusBadge estado="neutro">{p.checkouts} checkout(s)</StatusBadge>
+                      ) : (
+                        <StatusBadge estado="aviso">0 · sem checkout</StatusBadge>
+                      )}
+                    </Td>
+                    <Td className="tabular-nums">{p.ordem}</Td>
+                    <Td className="whitespace-nowrap text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button variante="secondary" tamanho="sm" onClick={() => setEditando(p)}>Editar</Button>
+                        <Button
+                          variante="destructive"
+                          tamanho="sm"
+                          disabled={enviando}
+                          onClick={() => {
+                            if (confirm(`Remover a página ${p.caminho}?`)) {
+                              chamar({ remover: true, caminho: p.caminho });
+                            }
+                          }}
+                        >
+                          Remover
+                        </Button>
+                      </div>
+                    </Td>
+                  </Tr>
+                ))}
+              </TBody>
+            </Table>
+          </TableWrap>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Produtos do funil: o checkout de cada botão, por idioma e página.
  *
- * `slot` é o nome do produto no funil (front, up1...) e é o que o gateway
- * recebe; por isso é campo próprio e não sai da URL.
+ * `produto` é a chave do botão (`basic`, `completo`, `up1`). `pagina` é o
+ * caminho em que esse botão entra (`cta.html`, `upsell/up1`). Uma página pode
+ * ter vários checkouts.
  */
 export function FunilProdutos({
   funilId,
   idiomas,
   produtos,
+  paginas,
 }: {
   funilId: string;
   idiomas: string[];
   produtos: ProdutoFunil[];
+  paginas: PaginaFunil[];
 }) {
   const router = useRouter();
   const [erro, setErro] = useState("");
@@ -332,54 +567,81 @@ export function FunilProdutos({
         setErro(
           d.motivo === "plataforma"
             ? "Não reconheci a plataforma pelo link. Use o link de checkout da PerfectPay (go.perfectpay.com.br) ou da Paggins."
-            : "Não foi possível salvar. Confira o idioma e o link do checkout.",
+            : d.motivo === "pagina"
+              ? "Escolha a página em que este checkout entra."
+              : d.motivo === "pagina_nao_cadastrada"
+                ? "Cadastre a página antes de ligar o checkout."
+                : "Não foi possível salvar. Confira o idioma, a página e o link do checkout.",
         );
-        return;
+        return false;
       }
       setEditando(null);
       router.refresh();
+      return true;
     } catch {
       setErro("Sem conexão com o servidor.");
+      return false;
     } finally {
       setEnviando(false);
     }
   }
 
   return (
-    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-      <h2>{editando ? `Editar produto ${editando.idioma}/${editando.produto}` : "Novo produto"}</h2>
-      <p className="text-sm text-muted-foreground m-0 mb-3">
-        Um produto por passo (front, up1, up2...). A plataforma sai do link e define o parâmetro do código. Sem produto,
-        o passo não vende.
-      </p>
+    <Card className="mb-4">
+      <CardHeader>
+        <CardTitle>{editando ? `Editar produto ${editando.idioma}/${editando.produto}` : "Novo produto"}</CardTitle>
+        <CardDescription>
+          Cadastre cada checkout e indique a página em que ele entra. O front pode ter dois botões; o upsell, um.
+          A plataforma sai do link e define o parâmetro do código.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
       <Erro msg={erro} />
+      {paginas.length === 0 && (
+        <Alert tom="aviso" papel="status" className="mb-3">Cadastre as páginas acima antes de ligar um checkout.</Alert>
+      )}
       <form
         key={editando ? `${editando.idioma}|${editando.produto}` : "novo"}
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          chamar({ idioma: f.get("idioma"), produto: f.get("produto"), link: f.get("link") });
-          if (!editando) e.currentTarget.reset();
+          const form = e.currentTarget;
+          const f = new FormData(form);
+          const ok = await chamar({ idioma: f.get("idioma"), produto: f.get("produto"), pagina: f.get("pagina"), link: f.get("link"), product_code: f.get("product_code") });
+          if (ok && !editando) form.reset();
         }}
       >
-        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Idioma
-            <select name="idioma" defaultValue={editando?.idioma || idiomas[0] || "en"}>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[7rem_1fr_1fr_2fr_1fr]">
+          <FormField label="Idioma" htmlFor="produto-idioma" className="mb-0">
+            <Select name="idioma" defaultValue={editando?.idioma || idiomas[0] || "en"}>
               {(idiomas.length ? idiomas : ["en"]).map((i) => <option key={i} value={i}>{i}</option>)}
-            </select>
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Produto (slot)
-            <input name="produto" defaultValue={editando?.produto || ""} required placeholder="front, up1, up2..." readOnly={Boolean(editando)} />
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs" style={{ flex: 2 }}>Link do checkout
-            <input
+            </Select>
+          </FormField>
+          <FormField label="Página" htmlFor="produto-pagina" obrigatorio hint="Escolha uma página já cadastrada neste funil." className="mb-0">
+            <Select name="pagina" defaultValue={editando?.pagina || ""} disabled={paginas.length === 0} required>
+              <option value="">Selecione a página</option>
+              {paginas.map((p) => (
+                <option key={p.caminho} value={p.caminho}>{p.nome} · {p.caminho}</option>
+              ))}
+              {editando?.pagina && !paginas.some((p) => p.caminho === editando.pagina) && (
+                <option value={editando.pagina}>{editando.pagina} · não cadastrada</option>
+              )}
+            </Select>
+          </FormField>
+          <FormField label="Chave do botão" htmlFor="produto-slot" obrigatorio hint="Nome que o botão usa nesta página." className="mb-0">
+            <Input name="produto" defaultValue={editando?.produto || ""} placeholder="basic, completo, up1..." readOnly={Boolean(editando)} />
+          </FormField>
+          <FormField
+            label="Link do checkout"
+            htmlFor="produto-link"
+            obrigatorio
+            erro={linkRuim ? "Plataforma não reconhecida neste link." : undefined}
+            className="mb-0"
+          >
+            <Input
               name="link"
               defaultValue={editando?.link || ""}
-              required
               type="url"
               placeholder="https://go.perfectpay.com.br/..."
-              aria-invalid={Boolean(linkRuim)}
-              aria-describedby={linkRuim ? "erro-link-produto" : undefined}
               // A plataforma é deduzida do link: link fora dos domínios
               // conhecidos grava produto que o gateway não resolve.
               onChange={(e) => {
@@ -389,58 +651,83 @@ export function FunilProdutos({
                 if (!/perfectpay|paggins|centerpag|kiwify|lastlink|ticto/i.test(v)) setLinkRuim(v);
               }}
             />
-            {linkRuim ? <span className="block mt-1 text-xs font-semibold text-destructive" id="erro-link-produto">Plataforma não reconhecida neste link.</span> : null}
-          </label>
+          </FormField>
+          <FormField label="Código do produto" htmlFor="produto-code" hint="product.code da PerfectPay. Liga o slot ao pixel do produto." className="mb-0">
+            <Input name="product_code" defaultValue={editando?.product_code || ""} placeholder="PPPBFSK2" />
+          </FormField>
         </div>
-        <div className="flex gap-2 mt-3">
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit" disabled={enviando} aria-busy={enviando}>
+        <div className="mt-4 flex gap-2">
+          <Button type="submit" carregando={enviando} disabled={paginas.length === 0}>
             {enviando ? "Salvando…" : editando ? "Salvar" : "Cadastrar produto"}
-          </button>
+          </Button>
           {editando && (
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="button" onClick={() => setEditando(null)} disabled={enviando}>
+            <Button variante="secondary" onClick={() => setEditando(null)} disabled={enviando}>
               Cancelar
-            </button>
+            </Button>
           )}
         </div>
       </form>
-
-      <div className="mt-4 w-full overflow-x-auto">
-        <table className="w-full caption-bottom text-sm">
-          <thead>
-            <tr><th>Idioma</th><th>Produto</th><th>Link</th><th>Plataforma</th><th>Parâmetro</th><th></th></tr>
-          </thead>
-          <tbody>
-            {produtos.length === 0 ? (
-              <tr><td colSpan={6} className="text-muted-foreground">Nenhum produto cadastrado. Sem produto o funil não vende.</td></tr>
-            ) : produtos.map((p) => (
-              <tr key={`${p.idioma}|${p.produto}`}>
-                <td>{p.idioma}</td>
-                <td>{p.produto}</td>
-                <td className="font-mono text-xs break-all" style={{ maxWidth: 380 }}>{p.link}</td>
-                <td>{p.plataforma === "outro" ? <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">outro</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground">{p.plataforma}</span>}</td>
-                <td className="font-mono text-xs">{p.parametro}</td>
-                <td style={{ whiteSpace: "nowrap" }}>
-                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => setEditando(p)}>Editar</button>{" "}
-                  <button
-                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
-                    disabled={enviando}
-                    onClick={() => {
-                      // Remover o produto apaga o código do afiliado naquele
-                      // slot: o link dele para de atribuir.
-                      if (confirm(`Remover o produto ${p.produto} (${p.idioma})? Os códigos dos afiliados neste produto também saem.`)) {
-                        chamar({ remover: true, idioma: p.idioma, produto: p.produto });
-                      }
-                    }}
-                  >
-                    Remover
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="border-t border-border pt-5 pb-2">
+        <p className="mb-3 text-sm font-medium">Links cadastrados — clique em Editar link na linha</p>
+        <TableWrap>
+          <Table>
+            <THead>
+              <Tr>
+                {["Idioma", "Página", "Chave", "Link", "Código", "Plataforma", "Parâmetro"].map((t) => (
+                  <Th key={t}>{t}</Th>
+                ))}
+                <Th className="text-right">Ações</Th>
+              </Tr>
+            </THead>
+            <TBody>
+              {produtos.length === 0 ? (
+                <TdVazio colunas={8}>{paginas.length === 0 ? "Nenhum produto cadastrado. Cadastre as páginas do funil e depois o checkout de cada uma." : "Nenhum produto cadastrado. Sem produto o funil não vende."}</TdVazio>
+              ) : produtos.map((p) => (
+                <Tr key={`${p.idioma}|${p.produto}`}>
+                  <Td>{p.idioma}</Td>
+                  <Td>
+                    <Mono>{p.pagina || "-"}</Mono>
+                  </Td>
+                  <Td className="font-medium">{p.produto}</Td>
+                  <Td className="max-w-[24rem] truncate">
+                    <Mono title={p.link}>{p.link}</Mono>
+                  </Td>
+                  <Td>
+                    <Mono>{p.product_code || "-"}</Mono>
+                  </Td>
+                  <Td>
+                    <StatusBadge estado={p.plataforma === "outro" ? "erro" : "neutro"}>{p.plataforma}</StatusBadge>
+                  </Td>
+                  <Td>
+                    <Mono>{p.parametro}</Mono>
+                  </Td>
+                  <Td className="whitespace-nowrap text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button variante="secondary" tamanho="sm" onClick={() => setEditando(p)}>Editar link</Button>
+                      <Button
+                        variante="destructive"
+                        tamanho="sm"
+                        disabled={enviando}
+                        onClick={() => {
+                          // Remover o produto apaga o código do afiliado naquele
+                          // slot: o link dele para de atribuir.
+                          if (confirm(`Remover o produto ${p.produto} (${p.idioma})? Os códigos dos afiliados neste produto também saem.`)) {
+                            chamar({ remover: true, idioma: p.idioma, produto: p.produto });
+                          }
+                        }}
+                      >
+                        Remover
+                      </Button>
+                    </div>
+                  </Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+        </TableWrap>
       </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -449,6 +736,15 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
   const router = useRouter();
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [sheetAberto, setSheetAberto] = useState(false);
+  const [busca, setBusca] = useState("");
+
+  const filtrados = busca
+    ? afiliados.filter((a) => {
+        const q = busca.toLowerCase();
+        return (a.nome || "").toLowerCase().includes(q) || a.email.toLowerCase().includes(q);
+      })
+    : afiliados;
 
   async function chamar(payload: Record<string, unknown>) {
     setErro("");
@@ -470,6 +766,7 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
         );
         return;
       }
+      setSheetAberto(false);
       router.refresh();
     } catch {
       setErro("Sem conexão com o servidor.");
@@ -479,91 +776,120 @@ export function AfiliadosAdmin({ afiliados }: { afiliados: Afiliado[] }) {
   }
 
   return (
-    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-      <h2>Cadastrar afiliado</h2>
-      <p className="text-sm text-muted-foreground m-0 mb-3">
-        Só nome, e-mail e senha. O código de comissão não é pedido aqui: ele pertence ao checkout, não à pessoa — a
-        PerfectPay emite um código por produto. Depois de cadastrar, libere os produtos e informe o código de cada
-        checkout na tela do afiliado.
-      </p>
-      <Erro msg={erro} />
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          chamar({
-            nome: f.get("nome"),
-            email: f.get("email"),
-            senha: f.get("senha"),
-          });
-          e.currentTarget.reset();
-        }}
+    <>
+      <Sheet
+        aberto={sheetAberto}
+        onAbertoChange={setSheetAberto}
+        titulo="Novo afiliado"
+        descricao="Só nome, e-mail e senha. O código de comissão pertence ao checkout — atribua depois na ficha do afiliado."
+        largura="md"
+        acoes={
+          <>
+            <Button variante="secondary" onClick={() => setSheetAberto(false)} disabled={enviando}>Cancelar</Button>
+            <Button type="submit" form="form-afiliado" carregando={enviando}>
+              {enviando ? "Cadastrando…" : "Cadastrar"}
+            </Button>
+          </>
+        }
       >
-        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Nome
-            <input name="nome" required placeholder="Maria Silva" />
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">E-mail de acesso
-            <input name="email" type="email" required />
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Senha do painel
-            <input name="senha" type="password" required minLength={8} autoComplete="new-password" />
-          </label>
-        </div>
-        <p className="m-0 mb-3 text-xs text-muted-foreground">
-          A senha pode ser definida depois, na ficha do afiliado. Aqui ela já entra valendo.
-        </p>
-        <div className="mt-3">
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit" disabled={enviando} aria-busy={enviando}>
-            {enviando ? "Cadastrando…" : "Cadastrar afiliado"}
-          </button>
-        </div>
-      </form>
+        <Erro msg={erro} />
+        <form
+          id="form-afiliado"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            chamar({
+              nome: f.get("nome"),
+              email: f.get("email"),
+              senha: f.get("senha"),
+            });
+          }}
+        >
+          <div className="grid gap-4">
+            <FormField label="Nome" htmlFor="novo-afiliado-nome" obrigatorio className="mb-0">
+              <Input name="nome" placeholder="Maria Silva" />
+            </FormField>
+            <FormField label="E-mail de acesso" htmlFor="novo-afiliado-email" obrigatorio className="mb-0">
+              <Input name="email" type="email" />
+            </FormField>
+            <FormField label="Senha do painel" htmlFor="novo-afiliado-senha" obrigatorio hint="Mínimo 8 caracteres. Pode ser trocada depois." className="mb-0">
+              <Input name="senha" type="password" minLength={8} autoComplete="new-password" />
+            </FormField>
+          </div>
+        </form>
+      </Sheet>
 
-      <div className="mt-4 w-full overflow-x-auto">
-        <table className="w-full caption-bottom text-sm">
-          <thead>
-            <tr><th>Nome</th><th>E-mail</th><th>Produtos liberados</th><th>Códigos</th><th>Domínios</th><th>Ativo</th><th></th></tr>
-          </thead>
-          <tbody>
-            {afiliados.length === 0 ? (
-              <tr><td colSpan={7} className="text-muted-foreground">Nenhum afiliado cadastrado.</td></tr>
-            ) : afiliados.map((a) => (
-              <tr key={a.id}>
-                <td>{a.nome || "-"}</td>
-                <td>{a.email}</td>
-                <td>{a.funis}</td>
-                <td>{a.codigos}</td>
-                <td>{a.dominios}</td>
-                <td>{a.ativo ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">sim</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">não</span>}</td>
-                <td>
-                  {/* navegação não é ação primária: fica no botão neutro */}
-                  <Link className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" href={`/admin/afiliados/${a.id}`}>Abrir / atribuir</Link>{" "}
-                  <button
-                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
-                    disabled={enviando}
-                    onClick={() => {
-                      // O afiliado leva junto domínios e códigos; e o acesso
-                      // dele é o usuário com o mesmo vínculo.
-                      const impacto = [
-                        a.dominios ? `${a.dominios} domínio(s)` : null,
-                        a.codigos ? `${a.codigos} código(s)` : null,
-                        "o acesso ao painel",
-                      ].filter(Boolean);
-                      if (confirm(`Remover o afiliado ${a.nome || a.email}? Saem junto: ${impacto.join(", ")}.`)) {
-                        chamar({ remover: true, id: a.id });
-                      }
-                    }}
-                  >
-                    Remover
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <Card>
+        <CardHeader className="flex-row items-center justify-between gap-3">
+          <div className="grid gap-1">
+            <CardTitle>Afiliados</CardTitle>
+            <CardDescription>{afiliados.length} cadastrados</CardDescription>
+          </div>
+          <Button onClick={() => { setErro(""); setSheetAberto(true); }}>Novo afiliado</Button>
+        </CardHeader>
+
+        <CardContent>
+          <Input
+            placeholder="Buscar por nome ou e-mail…"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            className="max-w-sm"
+          />
+        </CardContent>
+
+        <TableWrap>
+          <Table>
+            <THead>
+              <Tr>
+                <Th>Afiliado</Th>
+                <Th>Funis</Th>
+                <Th>Códigos</Th>
+                <Th>Domínios</Th>
+                <Th>Situação</Th>
+                <Th className="w-9" />
+              </Tr>
+            </THead>
+            <TBody>
+              {filtrados.length === 0 ? (
+                <TdVazio colunas={6}>
+                  {busca ? "Nenhum afiliado encontrado." : "Nenhum afiliado cadastrado. Clique em \"Novo afiliado\" para começar."}
+                </TdVazio>
+              ) : filtrados.map((a) => (
+                <Tr key={a.id}>
+                  <Td>
+                    <CelulaIdentidade principal={a.nome || a.email} secundaria={a.email} />
+                  </Td>
+                  <Td className="tabular-nums">{a.funis}</Td>
+                  <Td className="tabular-nums">{a.codigos}</Td>
+                  <Td className="tabular-nums">{a.dominios}</Td>
+                  <Td>
+                    <StatusBadge estado={a.ativo ? "ok" : "neutro"}>{a.ativo ? "ativo" : "desativado"}</StatusBadge>
+                  </Td>
+                  <Td>
+                    <ActionsMenu
+                      rotulo={`Ações de ${a.nome || a.email}`}
+                      itens={[
+                        { rotulo: "Abrir ficha", onSelect: () => { window.location.href = `/admin/afiliados/${a.id}`; } },
+                        { rotulo: "Remover", icone: <Trash2 className="size-4" />, perigo: true, desativado: enviando, onSelect: () => {
+                          const impacto = [
+                            a.dominios ? `${a.dominios} domínio(s)` : null,
+                            a.codigos ? `${a.codigos} código(s)` : null,
+                            "o acesso ao painel",
+                          ].filter(Boolean);
+                          if (confirm(`Remover ${a.nome || a.email}? Saem junto: ${impacto.join(", ")}.`)) {
+                            chamar({ remover: true, id: a.id });
+                          }
+                        }},
+                      ]}
+                    />
+                  </Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+        </TableWrap>
+      </Card>
+    </>
   );
 }
 
@@ -577,6 +903,7 @@ export function DominiosSistemaAdmin({ dominios, funis }: { dominios: DominioSis
   const [erro, setErro] = useState("");
   const [msg, setMsg] = useState("");
   const [alvoPixels, setAlvoPixels] = useState<DominioSistema | null>(null);
+  const [sheetAberto, setSheetAberto] = useState(false);
 
   async function chamar(payload: Record<string, unknown>, sucesso = "") {
     setErro("");
@@ -595,107 +922,158 @@ export function DominiosSistemaAdmin({ dominios, funis }: { dominios: DominioSis
         banco: "Falha no banco.",
       };
       setErro(motivos[String(d.motivo || "")] || "Não foi possível concluir.");
-      return;
+      return false;
     }
     if (sucesso) setMsg(sucesso);
     setAlvoPixels(null);
+    setSheetAberto(false);
     router.refresh();
+    return true;
   }
 
   return (
-    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-      <h2>Registrar domínio do sistema (produtor)</h2>
-      {erro && <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive dark:bg-destructive/20" role="alert">{erro}</div>}
-      {msg && <div className="mb-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success dark:bg-success/20" role="status">{msg}</div>}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          chamar({ host: f.get("host"), funil: f.get("funil") }, "Domínio registrado e apontado via Cúpula.");
-          e.currentTarget.reset();
-        }}
+    <>
+      {/* Sheet para novo domínio */}
+      <Sheet
+        aberto={sheetAberto}
+        onAbertoChange={setSheetAberto}
+        titulo="Registrar domínio"
+        descricao="Aponte o domínio do produtor para a Cúpula"
+        largura="md"
+        acoes={
+          <>
+            <Button variante="secondary" onClick={() => setSheetAberto(false)}>Cancelar</Button>
+            <Button type="submit" form="form-dominio">Registrar</Button>
+          </>
+        }
       >
-        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs" style={{ flex: 2 }}>Domínio
-            <input name="host" required placeholder="meuproduto.com" />
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Funil de destino
-            <select name="funil" defaultValue="">
-              <option value="">(site principal da Cúpula)</option>
-              {funis.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-            </select>
-          </label>
-        </div>
-        <div className="mt-3">
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit">Registrar domínio</button>
-        </div>
-      </form>
+        <Erro msg={erro} />
+        <form
+          id="form-dominio"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const f = new FormData(form);
+            const ok = await chamar({ host: f.get("host"), funil: f.get("funil") }, "Domínio registrado.");
+            if (ok) form.reset();
+          }}
+        >
+          <div className="grid gap-4">
+            <FormField label="Domínio" htmlFor="dominio-sistema-host" obrigatorio className="mb-0">
+              <Input name="host" placeholder="meuproduto.com" />
+            </FormField>
+            <FormField label="Funil de destino" htmlFor="dominio-sistema-funil" className="mb-0">
+              <Select name="funil" defaultValue="">
+                <option value="">(site principal da Cúpula)</option>
+                {funis.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+              </Select>
+            </FormField>
+          </div>
+        </form>
+      </Sheet>
 
-      <div className="mt-4 w-full overflow-x-auto">
-        <table className="w-full caption-bottom text-sm">
-          <thead>
-            <tr><th>Domínio</th><th>Funil</th><th>Status</th><th>Nameservers</th><th>Pixel</th><th>Para afiliados</th><th>Ações</th></tr>
-          </thead>
-          <tbody>
-            {dominios.length === 0 ? (
-              <tr><td colSpan={7} className="text-muted-foreground">Nenhum domínio do sistema.</td></tr>
-            ) : dominios.map((d) => (
-              <tr key={d.host}>
-                <td className="font-mono text-xs">{d.host}</td>
-                {/* funil vazio = site principal da Cúpula; se o funil de
-                    destino foi apagado a linha vira NULL e cai no "-" */}
-                <td>{d.funil || <span className="text-muted-foreground">site principal</span>}</td>
-                <td><span className={d.status === "ativo" ? "selo ok" : "selo aviso"}>{d.status}</span></td>
-                <td className="font-mono text-xs" style={{ maxWidth: 260 }}>{d.nameservers.join(", ") || "-"}</td>
-                <td className="font-mono text-xs">{d.pixelId || "-"} {d.pixelTokenSalvo ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">token</span> : null}</td>
-                <td>{d.paraAfiliados ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">sim</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-destructive/10 px-2 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">não</span>}</td>
-                <td style={{ whiteSpace: "nowrap" }}>
-                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => chamar({ host: d.host, verificar: true }, "Status conferido.")}>Verificar</button>{" "}
-                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => setAlvoPixels(d)}>Pixel/Token</button>{" "}
-                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground shadow-xs h-8 px-2.5 cursor-pointer" onClick={() => chamar({ host: d.host, paraAfiliados: !d.paraAfiliados })}>
-                    {d.paraAfiliados ? "Tirar dos afiliados" : "Liberar afiliados"}
-                  </button>{" "}
-                  <button
-                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
-                    onClick={() => {
-                      if (confirm(`Remover ${d.host}?`)) chamar({ host: d.host, remover: true });
-                    }}
-                  >
-                    Remover
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
+      {/* Sheet para pixel/token */}
       {alvoPixels && (
-        <div className="mt-4 rounded-lg p-4 shadow-xs ring-1 ring-foreground/10">
-          <h2>Pixel e Token de {alvoPixels.host}</h2>
+        <Sheet
+          aberto={!!alvoPixels}
+          onAbertoChange={(v) => { if (!v) setAlvoPixels(null); }}
+          titulo={`Pixel de ${alvoPixels.host}`}
+          descricao="Pixel ID e token CAPI deste domínio"
+          largura="md"
+          acoes={
+            <>
+              <Button variante="secondary" onClick={() => setAlvoPixels(null)}>Cancelar</Button>
+              <Button type="submit" form="form-pixel-dom">Salvar</Button>
+            </>
+          }
+        >
           <form
+            id="form-pixel-dom"
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
               chamar({ host: alvoPixels.host, pixels: true, pixelId: f.get("pixelId"), pixelToken: f.get("pixelToken") }, "Pixels gravados.");
             }}
           >
-            <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Pixel ID
-                <input name="pixelId" defaultValue={alvoPixels.pixelId} placeholder="123456789012345" />
-              </label>
-              <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Token CAPI {alvoPixels.pixelTokenSalvo ? "(salvo — deixe em branco para manter)" : ""}
-                <input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
-              </label>
-            </div>
-            <div className="flex gap-2 mt-3">
-              <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit">Salvar</button>
-              <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-sm font-medium text-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="button" onClick={() => setAlvoPixels(null)}>Cancelar</button>
+            <div className="grid gap-4">
+              <FormField label="Pixel ID" htmlFor="pixel-sistema-id" className="mb-0">
+                <Input name="pixelId" defaultValue={alvoPixels.pixelId} placeholder="123456789012345" />
+              </FormField>
+              <FormField
+                label="Token CAPI"
+                htmlFor="pixel-sistema-token"
+                hint={alvoPixels.pixelTokenSalvo ? "Token salvo — deixe em branco para manter." : undefined}
+                className="mb-0"
+              >
+                <Input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
+              </FormField>
             </div>
           </form>
-        </div>
+        </Sheet>
       )}
-    </div>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between gap-3">
+          <div className="grid gap-1">
+            <CardTitle>Domínios do sistema</CardTitle>
+            <CardDescription>{dominios.length} registrados</CardDescription>
+          </div>
+          <Button onClick={() => { setErro(""); setSheetAberto(true); }}>Novo domínio</Button>
+        </CardHeader>
+
+        {msg ? <CardContent><Msg msg={msg} /></CardContent> : null}
+
+        <TableWrap>
+          <Table>
+            <THead>
+              <Tr>
+                <Th>Domínio</Th>
+                <Th>Funil</Th>
+                <Th>Status</Th>
+                <Th>Nameservers</Th>
+                <Th>Pixel</Th>
+                <Th>Afiliados</Th>
+                <Th className="w-9" />
+              </Tr>
+            </THead>
+            <TBody>
+              {dominios.length === 0 ? (
+                <TdVazio colunas={7}>Nenhum domínio registrado. Clique em "Novo domínio" para começar.</TdVazio>
+              ) : dominios.map((d) => (
+                <Tr key={d.host}>
+                  <Td><Mono>{d.host}</Mono></Td>
+                  <Td>{d.funil || <span className="text-muted-foreground">principal</span>}</Td>
+                  <Td><StatusBadge estado={d.status === "ativo" ? "ok" : "aviso"}>{d.status}</StatusBadge></Td>
+                  <Td className="max-w-[16rem] truncate"><Mono title={d.nameservers.join(", ") || undefined}>{d.nameservers.join(", ") || "-"}</Mono></Td>
+                  <Td>
+                    <span className="flex items-center gap-1.5">
+                      <Mono>{d.pixelId || "-"}</Mono>
+                      {d.pixelTokenSalvo ? <StatusBadge estado="ok">token</StatusBadge> : null}
+                    </span>
+                  </Td>
+                  <Td>
+                    <StatusBadge estado={d.paraAfiliados ? "ok" : "neutro"}>{d.paraAfiliados ? "sim" : "não"}</StatusBadge>
+                  </Td>
+                  <Td>
+                    <ActionsMenu
+                      rotulo={`Ações de ${d.host}`}
+                      itens={[
+                        { rotulo: "Verificar status", onSelect: () => chamar({ host: d.host, verificar: true }, "Status conferido.") },
+                        { rotulo: "Pixel / Token", onSelect: () => setAlvoPixels(d) },
+                        { rotulo: d.paraAfiliados ? "Tirar dos afiliados" : "Liberar para afiliados", onSelect: () => chamar({ host: d.host, paraAfiliados: !d.paraAfiliados }) },
+                        { rotulo: "Remover", icone: <Trash2 className="size-4" />, perigo: true, onSelect: () => {
+                          if (confirm(`Remover ${d.host}?`)) chamar({ host: d.host, remover: true });
+                        }},
+                      ]}
+                    />
+                  </Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+        </TableWrap>
+      </Card>
+    </>
   );
 }
 
@@ -704,6 +1082,7 @@ type PixelProdutor = { funil: string; idioma: string; pixelId: string; temToken:
 export function PixelsProdutorAdmin({ pixels, funis }: { pixels: PixelProdutor[]; funis: Funil[] }) {
   const router = useRouter();
   const [erro, setErro] = useState("");
+  const [sheetAberto, setSheetAberto] = useState(false);
 
   async function chamar(payload: Record<string, unknown>) {
     setErro("");
@@ -717,76 +1096,107 @@ export function PixelsProdutorAdmin({ pixels, funis }: { pixels: PixelProdutor[]
       setErro(d.motivo === "pixel" ? "Pixel deve ter de 10 a 20 dígitos." : "Não foi possível salvar o pixel.");
       return;
     }
+    setSheetAberto(false);
     router.refresh();
   }
 
   return (
-    <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10 mb-4">
-      <h2>Pixel do produtor (fallback por funil/idioma)</h2>
-      <Erro msg={erro} />
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          chamar({ funil: f.get("funil"), idioma: f.get("idioma"), pixelId: f.get("pixelId"), pixelToken: f.get("pixelToken"), nome: f.get("nome") });
-          e.currentTarget.reset();
-        }}
+    <>
+      <Sheet
+        aberto={sheetAberto}
+        onAbertoChange={setSheetAberto}
+        titulo="Novo pixel do produtor"
+        descricao="Fallback por funil e idioma — usado quando o domínio não tem pixel próprio."
+        largura="md"
+        acoes={
+          <>
+            <Button variante="secondary" onClick={() => setSheetAberto(false)}>Cancelar</Button>
+            <Button type="submit" form="form-pixel-prod">Salvar</Button>
+          </>
+        }
       >
-        <div className="flex flex-wrap items-end gap-3 [&>label]:flex-1 [&>label]:min-w-[170px] [&>label]:mb-0">
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Funil
-            <input name="funil" list="lista-funis-px" required placeholder="whatsapp" />
-            <datalist id="lista-funis-px">
-              {funis.map((f) => <option key={f.id} value={f.id} />)}
-            </datalist>
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Idioma
-            <input name="idioma" defaultValue="en" required />
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Pixel ID
-            <input name="pixelId" required placeholder="123456789012345" />
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Token CAPI
-            <input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
-          </label>
-          <label className="block mb-3 text-sm font-semibold text-muted-foreground [&_input]:block [&_input]:mt-1 [&_input]:h-9 [&_input]:w-full [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:border-input [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:py-1 [&_input]:text-base [&_input]:text-foreground [&_input]:shadow-xs [&_select]:block [&_select]:mt-1 [&_select]:h-9 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-transparent [&_select]:px-2.5 [&_select]:py-1 [&_select]:text-base [&_select]:shadow-xs">Nome
-            <input name="nome" placeholder="[SPY INGLES]" />
-          </label>
-        </div>
-        <div className="mt-3">
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs min-h-9 px-2.5 cursor-pointer no-underline" type="submit">Salvar</button>
-        </div>
-      </form>
+        <Erro msg={erro} />
+        <form
+          id="form-pixel-prod"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            chamar({ funil: f.get("funil"), idioma: f.get("idioma"), pixelId: f.get("pixelId"), pixelToken: f.get("pixelToken"), nome: f.get("nome") });
+          }}
+        >
+          <div className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label="Funil" htmlFor="pixel-produtor-funil" obrigatorio className="mb-0">
+                <Select name="funil" defaultValue={funis[0]?.id || ""}>
+                  {funis.map((f) => <option key={f.id} value={f.id}>{f.nome || f.id}</option>)}
+                </Select>
+              </FormField>
+              <FormField label="Idioma" htmlFor="pixel-produtor-idioma" obrigatorio className="mb-0">
+                <Input name="idioma" defaultValue="en" />
+              </FormField>
+            </div>
+            <FormField label="Pixel ID" htmlFor="pixel-produtor-id" obrigatorio className="mb-0">
+              <Input name="pixelId" placeholder="123456789012345" />
+            </FormField>
+            <FormField label="Token CAPI" htmlFor="pixel-produtor-token" className="mb-0">
+              <Input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
+            </FormField>
+            <FormField label="Nome" htmlFor="pixel-produtor-nome" className="mb-0">
+              <Input name="nome" placeholder="[SPY INGLES]" />
+            </FormField>
+          </div>
+        </form>
+      </Sheet>
 
-      <div className="mt-4 w-full overflow-x-auto">
-        <table className="w-full caption-bottom text-sm">
-          <thead>
-            <tr><th>Funil</th><th>Idioma</th><th>Pixel</th><th>Token</th><th>Nome</th><th></th></tr>
-          </thead>
-          <tbody>
-            {pixels.length === 0 ? (
-              <tr><td colSpan={6} className="text-muted-foreground">Nenhum pixel do produtor cadastrado.</td></tr>
-            ) : pixels.map((p) => (
-              <tr key={`${p.funil}|${p.idioma}`}>
-                <td className="font-mono text-xs">{p.funil}</td>
-                <td>{p.idioma}</td>
-                <td className="font-mono text-xs">{p.pixelId}</td>
-                <td>{p.temToken ? <span className="inline-flex h-5 items-center rounded-4xl bg-success/10 px-2 text-xs font-medium whitespace-nowrap text-success dark:bg-success/20">salvo</span> : <span className="inline-flex h-5 items-center rounded-4xl bg-warning/10 px-2 text-xs font-medium whitespace-nowrap text-warning dark:bg-warning/20">sem token</span>}</td>
-                <td>{p.nome || "-"}</td>
-                <td>
-                  <button
-                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive/10 text-xs font-medium text-destructive shadow-xs h-8 px-2.5 cursor-pointer"
-                    onClick={() => {
-                      if (confirm(`Remover pixel ${p.funil}/${p.idioma}?`)) chamar({ remover: true, funil: p.funil, idioma: p.idioma });
-                    }}
-                  >
-                    Remover
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <Card>
+        <CardHeader className="flex-row items-center justify-between gap-3">
+          <div className="grid gap-1">
+            <CardTitle>Pixels do produtor</CardTitle>
+            <CardDescription>{pixels.length} configurados</CardDescription>
+          </div>
+          <Button onClick={() => { setErro(""); setSheetAberto(true); }}>Novo pixel</Button>
+        </CardHeader>
+
+        <TableWrap>
+          <Table>
+            <THead>
+              <Tr>
+                <Th>Funil</Th>
+                <Th>Idioma</Th>
+                <Th>Pixel</Th>
+                <Th>Token</Th>
+                <Th>Nome</Th>
+                <Th className="w-9" />
+              </Tr>
+            </THead>
+            <TBody>
+              {pixels.length === 0 ? (
+                <TdVazio colunas={6}>Nenhum pixel cadastrado. Clique em "Novo pixel" para começar.</TdVazio>
+              ) : pixels.map((p) => (
+                <Tr key={`${p.funil}|${p.idioma}`}>
+                  <Td><Mono>{p.funil}</Mono></Td>
+                  <Td>{p.idioma}</Td>
+                  <Td><Mono>{p.pixelId}</Mono></Td>
+                  <Td>
+                    <StatusBadge estado={p.temToken ? "ok" : "aviso"}>{p.temToken ? "salvo" : "sem token"}</StatusBadge>
+                  </Td>
+                  <Td>{p.nome || "-"}</Td>
+                  <Td>
+                    <ActionsMenu
+                      rotulo={`Ações do pixel ${p.funil}/${p.idioma}`}
+                      itens={[
+                        { rotulo: "Remover", icone: <Trash2 className="size-4" />, perigo: true, onSelect: () => {
+                          if (confirm(`Remover pixel ${p.funil}/${p.idioma}?`)) chamar({ remover: true, funil: p.funil, idioma: p.idioma });
+                        }},
+                      ]}
+                    />
+                  </Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+        </TableWrap>
+      </Card>
+    </>
   );
 }

@@ -10,6 +10,7 @@ export type Rotas = {
   webhook: (req: Request) => Promise<NextResponse>;
   pixel: (req: Request) => Promise<NextResponse>;
   gateway: (req: Request) => Promise<NextResponse>;
+  pagina: (req: Request) => Promise<NextResponse>;
   enrich: (req: Request) => Promise<NextResponse>;
 };
 
@@ -23,6 +24,7 @@ export type Api = {
   ) => Request;
   pixel: (host: string) => Request;
   gateway: (q: Record<string, string>) => Request;
+  pagina: (q: Record<string, string>) => Request;
   enrich: (corpo: Record<string, unknown>, ip?: string) => Request;
   rotas: Rotas;
 };

@@ -97,13 +97,24 @@ export async function dominioDoHost(hostBruto: string): Promise<DominioResolvido
  * bloqueado resolvia pixel: a venda saía com o pixel dele mesmo sem o domínio
  * servir o funil, e o Purchase ia para um pixel que nunca recebeu o topo.
  */
-export async function pixelDoHost(hostBruto: string): Promise<Pixel | null> {
+export async function pixelDoHost(
+  hostBruto: string,
+  opcoes?: { statusNoVinculo?: string | null },
+): Promise<Pixel | null> {
   const host = normalizarHost(hostBruto);
   if (!host) return null;
   await garantirSchema();
 
+  // RN033: venda resolvida por `sck` usa o status do momento da VISITA. Um
+  // domínio que estava ativo quando o lead navegou continua sendo o dono do
+  // pixel mesmo que tenha virado pendente/bloqueado antes do webhook — o topo
+  // de campanha chegou nele. Sem snapshot (rota /api/pixel e fallbacks), vale
+  // o status atual, como antes.
+  const doVinculoAtivo = String(opcoes?.statusNoVinculo || "").toLowerCase() === "ativo";
   const af = await sql<{ pixel_id: string | null; pixel_token: string | null }>(
-    `SELECT pixel_id, pixel_token FROM afiliado_dominios WHERE lower(host) = $1 AND status = 'ativo' LIMIT 1`,
+    doVinculoAtivo
+      ? `SELECT pixel_id, pixel_token FROM afiliado_dominios WHERE lower(host) = $1 LIMIT 1`
+      : `SELECT pixel_id, pixel_token FROM afiliado_dominios WHERE lower(host) = $1 AND status = 'ativo' LIMIT 1`,
     [host],
   );
   if (af[0]) {
@@ -160,7 +171,9 @@ export async function funilDoHost(hostBruto: string): Promise<string> {
  *
  * Codigo de front e de upsell do mesmo afiliado podem ter dominios diferentes;
  * vale o dominio do funil em que o codigo foi emitido. Quando ha mais de um,
- * o mais antigo ganha — e melhor creditar um dominio dele do que o produtor.
+ * o mais antigo ATIVO ganha (o `pixelDoHost` só resolve dominio ativo, então
+ * escolher um pendente antes do ativo derrubava o Purchase no produtor). Sem
+ * visita identificada por `sck`, o mais antigo é o fallback (RN037).
  */
 export async function hostDoCodigo(codigo: string): Promise<string> {
   const c = String(codigo || "").trim().toUpperCase();
@@ -171,11 +184,109 @@ export async function hostDoCodigo(codigo: string): Promise<string> {
        FROM afiliado_codigos c
        JOIN afiliado_dominios d ON d.afiliado_id = c.afiliado_id AND d.funil = c.funil
       WHERE upper(c.codigo) = $1 AND d.pixel_id IS NOT NULL
-      ORDER BY d.id
+      ORDER BY CASE WHEN d.status = 'ativo' THEN 0 ELSE 1 END, d.id
       LIMIT 1`,
     [c],
   );
   return rows[0]?.host ? normalizarHost(rows[0].host) : "";
+}
+
+/**
+ * Pixel do afiliado por produto (RN039). Busca na tabela `pixel_produto`
+ * pelo par (afiliado_id, product_code). É a fonte de maior prioridade para
+ * o Purchase, porque o product.code chega em 95%+ dos webhooks enquanto
+ * o domínio raramente é identificável.
+ */
+export async function pixelDoProduto(
+  afiliadoId: number | null | undefined,
+  productCode: string | null | undefined,
+): Promise<Pixel | null> {
+  if (!afiliadoId || !productCode) return null;
+  const code = String(productCode).trim().toUpperCase();
+  if (!code) return null;
+  await garantirSchema();
+  const rows = await sql<{ pixel_id: string; pixel_token: string; product_name: string | null }>(
+    `SELECT pixel_id, pixel_token, product_name
+       FROM pixel_produto
+      WHERE afiliado_id = $1 AND upper(product_code) = $2
+      LIMIT 1`,
+    [afiliadoId, code],
+  );
+  if (!rows[0]) return null;
+  const id = String(rows[0].pixel_id || "").trim();
+  const token = decifrar(String(rows[0].pixel_token || ""));
+  if (!id || !token) return null;
+  return { id, token, name: `Produto ${rows[0].product_name || code}` };
+}
+
+/**
+ * Afiliado dono de um código de plataforma. Necessário para resolver o par
+ * (afiliado_id, product_code) a partir do código que vem no webhook.
+ */
+export async function afiliadoDoCodigo(codigoBruto: string | null | undefined): Promise<number | null> {
+  const c = String(codigoBruto || "").trim().toUpperCase();
+  if (!c) return null;
+  await garantirSchema();
+  const rows = await sql<{ afiliado_id: number }>(
+    `SELECT afiliado_id FROM afiliado_codigo_dono
+      WHERE plataforma = 'perfectpay' AND codigo = $1
+      LIMIT 1`,
+    [c],
+  );
+  return rows[0]?.afiliado_id ?? null;
+}
+
+/**
+ * Pixel da página do funil.
+ *
+ * Ordem: produto (slot → product_code → pixel_produto do afiliado) >
+ * domínio da visita > pixel do produtor do funil/idioma.
+ *
+ * O token nunca sai daqui para a API pública: quem chama `/api/pixel` usa só o id.
+ */
+export async function pixelDaPagina(entrada: {
+  host?: string | null;
+  funil?: string | null;
+  idioma?: string | null;
+  slot?: string | null;
+  aff?: string | null;
+  productCode?: string | null;
+}): Promise<{ pixel: Pixel | null; fonte: "produto" | "dominio" | "produtor" | null; productCode: string }> {
+  await garantirSchema();
+  const funil = String(entrada.funil || "").trim().toLowerCase();
+  const idioma = String(entrada.idioma || "en").trim().toLowerCase() || "en";
+  const slot = String(entrada.slot || "").trim().toLowerCase();
+  let productCode = String(entrada.productCode || "").trim().toUpperCase();
+
+  if (!productCode && funil && slot) {
+    const rows = await sql<{ product_code: string | null }>(
+      `SELECT product_code FROM checkout_links
+        WHERE funil = $1 AND idioma = $2 AND produto = $3 LIMIT 1`,
+      [funil, idioma, slot],
+    );
+    productCode = String(rows[0]?.product_code || "").trim().toUpperCase();
+  }
+
+  const aff = String(entrada.aff || "").trim();
+  if (aff && productCode) {
+    const { donoDoCodigo } = await import("./afiliado-identidade");
+    const afiliadoId = await donoDoCodigo(aff).catch(() => null);
+    const doProduto = await pixelDoProduto(afiliadoId, productCode).catch(() => null);
+    if (doProduto) return { pixel: doProduto, fonte: "produto", productCode };
+  }
+
+  const host = normalizarHost(entrada.host || "");
+  if (host) {
+    const doHost = await pixelDoHost(host).catch(() => null);
+    if (doHost) return { pixel: doHost, fonte: "dominio", productCode };
+  }
+
+  if (funil) {
+    const produtor = await pixelDoProdutor(funil, idioma).catch(() => null);
+    if (produtor) return { pixel: produtor, fonte: "produtor", productCode };
+  }
+
+  return { pixel: null, fonte: null, productCode };
 }
 
 export async function hostEhAfiliado(hostBruto: string): Promise<boolean> {
