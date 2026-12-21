@@ -54,21 +54,21 @@ async function principal() {
   ok("sessao reconhecida", (await sessaoValida(s.sessao, null)) !== null);
 
   // Veredito bom.
-  const bom = avaliar(
+  const bom = await avaliar(
     { ...(await sessaoValida(s.sessao, null))! },
     { checkout: "https://go.perfectpay.com.br/PPU38CQAVD7?ref=ABC123", pixels: ["1234567890"], capi: ["Purchase"] },
   );
   ok("aprova protocolo correto", bom.ok, bom.motivos.join(" | "));
 
   // Sem codigo no checkout: a venda nao credita o afiliado.
-  const semCodigo = avaliar(
+  const semCodigo = await avaliar(
     { ...(await sessaoValida(s.sessao, null))! },
     { checkout: "https://go.perfectpay.com.br/PPU38CQAVD7", pixels: ["1234567890"], capi: ["Purchase"] },
   );
   ok("reprova checkout sem codigo", !semCodigo.ok, semCodigo.motivos.join(" | "));
 
   // Pixel de outro dominio (o caso que a fase 3 blindou).
-  const pixelErrado = avaliar(
+  const pixelErrado = await avaliar(
     { ...(await sessaoValida(s.sessao, null))! },
     { checkout: "https://go.perfectpay.com.br/PPU38CQAVD7?ref=ABC123", pixels: ["999999"], capi: ["Purchase"] },
   );
