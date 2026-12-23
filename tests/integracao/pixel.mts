@@ -34,4 +34,31 @@ export async function casos({ ok, sql, pixel, rotas }: Api) {
   const r2 = await rotas.pixel(pixel("it-px-ativo.test"));
   const j2 = await r2.json();
   ok("ativo sem token NAO resolve", j2.pixel_id === null, `pixel_id=${j2.pixel_id}`);
+
+  await sql(`INSERT INTO afiliados (nome, email, codigo, ativo) VALUES ('IT PX AF', 'it-px-af@teste.local', 'AFF-ITPX', true) ON CONFLICT (email) DO NOTHING`);
+  const af = await sql(`SELECT id FROM afiliados WHERE email = 'it-px-af@teste.local' LIMIT 1`);
+  const afiliadoId = Number(af[0]?.id || 0);
+  if (afiliadoId) {
+    await sql(
+      `INSERT INTO funil_paginas (funil, caminho, nome, ordem) VALUES ('it-px', 'index.html', 'Front', 10)
+       ON CONFLICT (funil, caminho) DO NOTHING`,
+    );
+    await sql(
+      `INSERT INTO checkout_links (funil, idioma, produto, pagina, link, product_code)
+       VALUES ('it-px', 'en', 'full', 'index.html', 'https://go.centerpag.com/PPUTEST', 'PPPBTEST1')
+       ON CONFLICT (funil, idioma, produto) DO UPDATE SET product_code = EXCLUDED.product_code, pagina = EXCLUDED.pagina`,
+    );
+    await sql(
+      `INSERT INTO pixel_produto (afiliado_id, product_code, pixel_id, pixel_token)
+       VALUES ($1, 'PPPBTEST1', '111222333444555', $2)
+       ON CONFLICT (afiliado_id, product_code) DO UPDATE SET pixel_id = EXCLUDED.pixel_id, pixel_token = EXCLUDED.pixel_token`,
+      [afiliadoId, cifrar("token-produto-teste-123456")],
+    );
+    const rp = await rotas.pixel(
+      new Request("http://local/api/pixel?host=produtor.test&funil=it-px&idioma=en&slot=front&aff=AFF-ITPX"),
+    );
+    const jp = await rp.json();
+    ok("pixel do produto vence na URL padrao", jp.pixel_id === "111222333444555" && jp.fonte === "produto", `pixel_id=${jp.pixel_id} fonte=${jp.fonte}`);
+    ok("api de pixel nao devolve token", jp.pixel_token == null && jp.token == null, JSON.stringify(jp));
+  }
 }

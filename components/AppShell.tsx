@@ -6,6 +6,7 @@ import {
   BarChart3,
   BookOpen,
   ChevronRight,
+  FlaskConical,
   GitBranch,
   Globe,
   LayoutDashboard,
@@ -115,8 +116,8 @@ export function AppShell({
 
       <aside className="sidebar" aria-label="Barra lateral">
         <div className="marca">
-          Cúpula Manager
-          <small>{modulo}</small>
+          Cúpula
+          <small>Manager · {modulo}</small>
         </div>
 
         <nav aria-label={rotuloMenu} className="nav-menu">
@@ -196,4 +197,5 @@ export const ICONES = {
   dominios: <Globe />,
   pixels: <Tags />,
   regras: <BookOpen />,
+  testes: <FlaskConical />,
 };

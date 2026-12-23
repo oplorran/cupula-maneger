@@ -33,7 +33,7 @@ export default async function AfiliadoDominiosPage() {
 
   return (
     <>
-      <PageHeader titulo="Domínios" descricao="Seu domínio próprio apontando para o funil liberado" />
+      <PageHeader titulo="Domínios" descricao="Inventário dos seus domínios. O pixel da Meta fica no produto; aqui o domínio só aponta o funil." />
 
       <AfiliadoDominios
         dominios={rows.map((r) => ({

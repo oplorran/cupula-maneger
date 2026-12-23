@@ -20,17 +20,25 @@ export interface AbaItem {
 
 export function Tabs({
   valorPadrao,
+  valor,
+  onValorChange,
   itens,
   children,
   rotulo,
 }: {
-  valorPadrao: string;
+  valorPadrao?: string;
+  valor?: string;
+  onValorChange?: (valor: string) => void;
   itens: AbaItem[];
-  children: React.ReactNode;
+  children?: React.ReactNode;
   rotulo: string;
 }) {
   return (
-    <TabsBase.Root defaultValue={valorPadrao}>
+    <TabsBase.Root
+      defaultValue={valor === undefined ? valorPadrao : undefined}
+      value={valor}
+      onValueChange={onValorChange ? (proximo) => onValorChange(String(proximo)) : undefined}
+    >
       <TabsBase.List
         aria-label={rotulo}
         className="mb-4 flex gap-1 overflow-x-auto border-b border-border"

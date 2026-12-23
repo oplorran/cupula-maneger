@@ -31,6 +31,7 @@ import {
   Tr,
   type ItemMenu,
 } from "@/components/ui";
+import { idiomaPadraoPainel, idiomasOrdenados, mesmoIdioma, rotuloIdioma } from "@/lib/idioma-painel";
 
 type Funil = { id: string; nome: string; projeto: string; site_cupula: string | null; base_url: string; ativo: boolean; ordem: number; idiomas: string; produtos?: number };
 
@@ -552,6 +553,9 @@ export function FunilProdutos({
   const [editando, setEditando] = useState<ProdutoFunil | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [linkRuim, setLinkRuim] = useState("");
+  const idiomasTela = idiomasOrdenados(idiomas.length ? idiomas : ["en"]);
+  const [idiomaAtivo, setIdiomaAtivo] = useState(idiomaPadraoPainel(idiomasTela));
+  const produtosIdioma = produtos.filter((p) => mesmoIdioma(p.idioma, idiomaAtivo));
 
   async function chamar(payload: Record<string, unknown>) {
     setErro("");
@@ -587,9 +591,27 @@ export function FunilProdutos({
   }
 
   return (
+    <>
+      {idiomasTela.length > 1 ? (
+        <FormField label="Idioma" htmlFor="idioma-produtos-funil" className="mb-4 max-w-xs">
+          <Select
+            value={idiomaAtivo}
+            onChange={(e) => {
+              setIdiomaAtivo(e.target.value);
+              setEditando(null);
+            }}
+          >
+            {idiomasTela.map((i) => (
+              <option key={i} value={i}>
+                {rotuloIdioma(i)} ({produtos.filter((p) => mesmoIdioma(p.idioma, i)).length})
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      ) : null}
     <Card className="mb-4">
       <CardHeader>
-        <CardTitle>{editando ? `Editar produto ${editando.idioma}/${editando.produto}` : "Novo produto"}</CardTitle>
+        <CardTitle>{editando ? `Editar produto ${rotuloIdioma(editando.idioma)} · ${editando.produto}` : `Novo produto em ${rotuloIdioma(idiomaAtivo)}`}</CardTitle>
         <CardDescription>
           Cadastre cada checkout e indique a página em que ele entra. O front pode ter dois botões; o upsell, um.
           A plataforma sai do link e define o parâmetro do código. Link vazio deixa o slot sem checkout.
@@ -600,13 +622,13 @@ export function FunilProdutos({
       {paginas.length === 0 && (
         <Alert tom="aviso" papel="status" className="mb-3">Cadastre as páginas acima antes de ligar um checkout.</Alert>
       )}
-      {produtos.some((p) => !String(p.link || "").trim()) && (
+      {produtosIdioma.some((p) => !String(p.link || "").trim()) && (
         <Alert tom="aviso" papel="status" className="mb-3">
-          Há checkout vazio neste funil. O slot continua cadastrado, mas a página não abre pagamento até você colocar o link.
+          Há checkout vazio neste idioma. O slot continua cadastrado, mas a página não abre pagamento até você colocar o link.
         </Alert>
       )}
       <form
-        key={editando ? `${editando.idioma}|${editando.produto}` : "novo"}
+        key={editando ? `${editando.idioma}|${editando.produto}` : `novo-${idiomaAtivo}`}
         onSubmit={async (e) => {
           e.preventDefault();
           const form = e.currentTarget;
@@ -616,9 +638,10 @@ export function FunilProdutos({
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[7rem_1fr_1fr_2fr_1fr]">
+          <input type="hidden" name="idioma" value={editando?.idioma || idiomaAtivo || "en"} />
           <FormField label="Idioma" htmlFor="produto-idioma" className="mb-0">
-            <Select name="idioma" defaultValue={editando?.idioma || idiomas[0] || "en"}>
-              {(idiomas.length ? idiomas : ["en"]).map((i) => <option key={i} value={i}>{i}</option>)}
+            <Select value={editando?.idioma || idiomaAtivo || "en"} disabled>
+              <option value={editando?.idioma || idiomaAtivo || "en"}>{rotuloIdioma(editando?.idioma || idiomaAtivo || "en")}</option>
             </Select>
           </FormField>
           <FormField label="Página" htmlFor="produto-pagina" obrigatorio hint="Escolha uma página já cadastrada neste funil." className="mb-0">
@@ -685,11 +708,11 @@ export function FunilProdutos({
               </Tr>
             </THead>
             <TBody>
-              {produtos.length === 0 ? (
-                <TdVazio colunas={8}>{paginas.length === 0 ? "Nenhum produto cadastrado. Cadastre as páginas do funil e depois o checkout de cada uma." : "Nenhum produto cadastrado. Sem produto o funil não vende."}</TdVazio>
-              ) : produtos.map((p) => (
+              {produtosIdioma.length === 0 ? (
+                <TdVazio colunas={8}>{paginas.length === 0 ? "Nenhum produto cadastrado. Cadastre as páginas do funil e depois o checkout de cada uma." : `Nenhum produto em ${rotuloIdioma(idiomaAtivo)}. Sem produto o funil não vende neste idioma.`}</TdVazio>
+              ) : produtosIdioma.map((p) => (
                 <Tr key={`${p.idioma}|${p.produto}`}>
-                  <Td>{p.idioma}</Td>
+                  <Td>{rotuloIdioma(p.idioma)}</Td>
                   <Td>
                     <Mono>{p.pagina || "-"}</Mono>
                   </Td>
@@ -726,7 +749,7 @@ export function FunilProdutos({
                         onClick={() => {
                           // Remover o produto apaga o código do afiliado naquele
                           // slot: o link dele para de atribuir.
-                          if (confirm(`Remover o produto ${p.produto} (${p.idioma})? Os códigos dos afiliados neste produto também saem.`)) {
+                          if (confirm(`Remover o produto ${p.produto} (${rotuloIdioma(p.idioma)})? Os códigos dos afiliados neste produto também saem.`)) {
                             chamar({ remover: true, idioma: p.idioma, produto: p.produto });
                           }
                         }}
@@ -743,6 +766,7 @@ export function FunilProdutos({
       </div>
       </CardContent>
     </Card>
+    </>
   );
 }
 

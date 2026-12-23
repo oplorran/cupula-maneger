@@ -28,8 +28,8 @@ export function visitorIdValido(bruto: string | null | undefined): string {
 
 /**
  * Amarra o visitante ao domínio da visita (RN030). Só grava se o host for um
- * domínio de afiliado ATIVO (a mesma condição que o pixel exige); o `funil` e o
- * `afiliado_id` vêm do próprio cadastro do domínio, nunca do corpo da chamada.
+ * domínio de afiliado ATIVO; o pixel do host deixou de ser obrigatório. O `funil`
+ * e o `afiliado_id` vêm do próprio cadastro do domínio, nunca do corpo da chamada.
  *
  * O `status_no_vinculo` é gravado no momento da visita (RN033): se o domínio
  * estava ativo quando o lead navegou, a venda dias depois mantém o pixel dele
@@ -50,7 +50,7 @@ export async function lembrarDominioDoVisitante(
   const dono = await sql<{ afiliado_id: number; funil: string; status: string }>(
     `SELECT afiliado_id, funil, status
        FROM afiliado_dominios
-      WHERE lower(host) = $1 AND status = 'ativo' AND pixel_id IS NOT NULL
+      WHERE lower(host) = $1 AND status = 'ativo'
       LIMIT 1`,
     [host],
   );
@@ -108,9 +108,10 @@ export async function dominioDoVisitante(visitorIdBruto: string | null | undefin
   const host = normalizarHost(r.host || "");
   if (!host) return null;
   // O domínio precisa ainda existir (RN031: removido avança para a próxima
-  // fonte) e ter pixel configurado; status fica o da visita.
+  // fonte). Pixel do domínio deixou de ser obrigatório: o Purchase prefere
+  // o pixel do produto.
   const existe = await sql<{ id: number }>(
-    `SELECT id FROM afiliado_dominios WHERE lower(host) = $1 AND pixel_id IS NOT NULL LIMIT 1`,
+    `SELECT id FROM afiliado_dominios WHERE lower(host) = $1 LIMIT 1`,
     [host],
   ).catch(() => []);
   if (!existe[0]) return null;

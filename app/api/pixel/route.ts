@@ -24,6 +24,7 @@ export async function GET(req: Request) {
     slot: u.searchParams.get("slot") || u.searchParams.get("produto"),
     aff: u.searchParams.get("aff") || u.searchParams.get("ref"),
     productCode: u.searchParams.get("product_code") || u.searchParams.get("productCode"),
+    pagina: u.searchParams.get("pagina"),
   }).catch(() => ({ pixel: null, fonte: null, productCode: "" }));
 
   const tiktok = host ? await tiktokIdDoHost(host).catch(() => "") : "";

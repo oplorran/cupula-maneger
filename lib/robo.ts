@@ -180,7 +180,7 @@ export async function avaliar(
   if (!recebido.pixels.length) motivos.push("nenhum evento de pixel");
   else {
     const outros = recebido.pixels.filter((p) => p !== esperado.pixelId);
-    if (outros.length) motivos.push(`pixel diferente do domínio: ${[...new Set(outros)].join(", ")}`);
+    if (outros.length) motivos.push(`pixel diferente do esperado: ${[...new Set(outros)].join(", ")}`);
   }
 
   const eventos = [...new Set(recebido.capi)];

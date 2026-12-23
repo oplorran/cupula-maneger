@@ -24,6 +24,7 @@ import {
   THead,
   Tr,
 } from "@/components/ui";
+import { idiomaPadraoPainel, idiomasOrdenados, mesmoIdioma, rotuloIdioma } from "@/lib/idioma-painel";
 
 type Funil = { id: string; nome: string; base_url: string };
 type Dominio = {
@@ -78,7 +79,7 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
     <Card className="mb-4">
       <CardHeader>
         <CardTitle>Cadastrar domínio</CardTitle>
-        <CardDescription>O domínio aponta para um funil liberado e usa o pixel e o token deste cadastro.</CardDescription>
+        <CardDescription>O domínio aponta para um funil liberado. O pixel da Meta fica no produto; aqui o TikTok continua opcional.</CardDescription>
       </CardHeader>
       <CardContent>
         {erro && <div className="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{erro}</div>}
@@ -92,8 +93,6 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
               {
                 host: f.get("host"),
                 funil: f.get("funil"),
-                pixelId: f.get("pixelId"),
-                pixelToken: f.get("pixelToken"),
                 tiktokId: f.get("tiktokId"),
                 tiktokToken: f.get("tiktokToken"),
               },
@@ -112,12 +111,6 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
                 {funis.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
               </Select>
             </FormField>
-            <FormField label="Pixel da Meta" htmlFor="dominio-pixel" obrigatorio hint="De 10 a 20 dígitos." className="mb-0">
-              <Input name="pixelId" inputMode="numeric" pattern="\d{10,20}" placeholder="123456789012345" />
-            </FormField>
-            <FormField label="Token da Meta (CAPI)" htmlFor="dominio-token" obrigatorio className="mb-0">
-              <Input name="pixelToken" type="password" autoComplete="off" placeholder="EAAG..." />
-            </FormField>
             <FormField label="Pixel do TikTok" htmlFor="dominio-tiktok" hint="Opcional. Sem ele, o TikTok deste domínio não dispara." className="mb-0">
               <Input name="tiktokId" placeholder="CXXXXXXXXXXXXXXX" />
             </FormField>
@@ -125,8 +118,6 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
               <Input name="tiktokToken" placeholder="Token da Events API" />
             </FormField>
           </div>
-          {/* Pixel e token no cadastro: dominio sem par nao envia evento e o
-              problema so aparece quando a venda nao e creditada. */}
           <div className="mt-4">
             <Button variante="primary" type="submit">Cadastrar domínio</Button>
           </div>
@@ -182,7 +173,7 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
                   </div>
                   {!d.pixelTokenSalvo && (
                     <p className="mt-1 mb-0 text-xs text-muted-foreground">
-                      Sem token, os eventos deste domínio caem no pixel do produtor.
+                      Pixel da Meta legado. O pixel principal fica no produto.
                     </p>
                   )}
                 </Td>
@@ -267,217 +258,34 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
   );
 }
 
-type Checkout = {
-  funil: string; funilNome: string; idioma: string; produto: string; plataforma: string; parametro: string;
-  codigo: string; link: string; entrada: string;
-};
-
-/**
- * Links do afiliado, um por produto.
- *
- * O link já sai com o código do slot (não o do front): ao contrário do que
- * parecia, cada produto tem o seu, e o do upsell não serve no front. Aqui o
- * afiliado copia o do produto que vai divulgar, sem montar URL na mão.
- */
-export function AfiliadoLinks({
-  codigo,
-  checkouts,
-  funisLiberados,
-}: {
-  codigo: string;
-  checkouts: Checkout[];
-  funisLiberados: number;
-}) {
-  const [copiado, setCopiado] = useState("");
-  const [busca, setBusca] = useState("");
-
-  function copiar(texto: string) {
-    navigator.clipboard?.writeText(texto).catch(() => {});
-    setCopiado(texto);
-    setTimeout(() => setCopiado(""), 1500);
-  }
-
-  const termo = busca.trim().toLowerCase();
-  const visiveis = termo
-    ? checkouts.filter((c) =>
-        [c.funil, c.funilNome, c.idioma, c.produto, c.codigo, c.link, c.entrada]
-          .filter(Boolean)
-          .some((campo) => String(campo).toLowerCase().includes(termo)),
-      )
-    : checkouts;
-  const funis = Array.from(new Set(visiveis.map((c) => c.funil)));
-
-  if (funisLiberados === 0) {
-    return (
-      <Card className="mb-4">
-        <CardHeader>
-          <CardTitle>Meus produtos</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="m-0 text-sm text-muted-foreground">
-            Nenhum funil liberado para você ainda. O administrador atribui o funil e os códigos, e os links aparecem aqui.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <>
-      <Card className="mb-4">
-        <CardHeader>
-          <CardTitle>Minha identificação</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="mb-3 flex items-center gap-2">
-            <Mono className="rounded-sm bg-muted px-2 py-1 text-sm font-semibold">{codigo}</Mono>
-            <Button tamanho="sm" variante="secondary" onClick={() => copiar(codigo)}>
-              {copiado === codigo ? "Copiado!" : "Copiar"}
-            </Button>
-          </div>
-          <p className="m-0 text-sm text-muted-foreground">
-            O código de comissão é <b>de cada produto</b>: ele já vem dentro do link abaixo. O que você divulga é o link do
-            produto — não troque o código dele pelo de outro passo. O link de entrada usa a identificação acima.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card className="mb-4">
-        <CardContent>
-          <FormField label="Buscar produto, idioma ou código" htmlFor="busca-links" className="mb-0">
-            <Input id="busca-links" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="basic, pt, PPA…" />
-          </FormField>
-        </CardContent>
-      </Card>
-
-      {funis.map((f) => {
-        const nome = visiveis.find((c) => c.funil === f)?.funilNome || f;
-        const doFunil = visiveis.filter((c) => c.funil === f);
-        const entradas = Array.from(new Set(doFunil.map((c) => `${c.idioma}|${c.entrada}`)))
-          .map((chave) => {
-            const [idioma, entrada] = chave.split("|");
-            return { idioma, entrada };
-          })
-          .filter((e) => e.entrada);
-        return (
-          <Card className="mb-4" key={f}>
-            <CardHeader>
-              <CardTitle>{nome}</CardTitle>
-            </CardHeader>
-            {entradas.length > 0 && (
-              <CardContent>
-                <p className="mt-0 mb-2 text-sm font-medium">Link de entrada</p>
-                <div className="grid gap-2">
-                  {entradas.map((e) => (
-                    <div key={e.idioma} className="flex flex-wrap items-center gap-2">
-                      <Mono>{e.idioma}</Mono>
-                      <Mono className="break-all">{e.entrada}</Mono>
-                      <Button tamanho="sm" variante="secondary" onClick={() => copiar(e.entrada)}>
-                        {copiado === e.entrada ? "Copiado!" : "Copiar entrada"}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            )}
-            <TableWrap>
-              <Table>
-                <THead>
-                  <Tr>
-                    <Th>Idioma</Th>
-                    <Th>Produto</Th>
-                    <Th>Código</Th>
-                    <Th>Link (divulgar)</Th>
-                    <Th className="text-right">Ações</Th>
-                  </Tr>
-                </THead>
-                <TBody>
-                  {doFunil.map((c) => (
-                    <Tr key={`${c.funil}|${c.idioma}|${c.produto}`}>
-                      <Td>{c.idioma}</Td>
-                      <Td><Mono>{c.produto}</Mono></Td>
-                      <Td>
-                        {c.codigo ? (
-                          <Mono>{c.codigo}</Mono>
-                        ) : (
-                          <StatusBadge estado="aviso">sem código</StatusBadge>
-                        )}
-                      </Td>
-                      <Td className="max-w-[360px] break-all">
-                        <Mono>{c.link || <span className="text-muted-foreground">funil sem site</span>}</Mono>
-                      </Td>
-                      <Td className="whitespace-nowrap text-right">
-                        {/* Sem código o gateway devolve 409: o link existe mas não
-                            atribui a ninguém. Copiar mesmo assim mandava o
-                            afiliado divulgar um link que não paga. */}
-                        {c.link ? (
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              tamanho="sm"
-                              variante="secondary"
-                              onClick={() => copiar(c.link)}
-                              disabled={!c.codigo}
-                              title={c.codigo ? "Copiar link" : "Sem código neste produto: o checkout recusa a venda"}
-                            >
-                              {copiado === c.link ? "Copiado!" : "Copiar link"}
-                            </Button>
-                            <a
-                              className="inline-flex h-8 items-center justify-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground shadow-xs no-underline"
-                              href={c.link}
-                              target="_blank"
-                              rel="noreferrer"
-                              // Abrir continua possível, mas sem código o
-                              // checkout devolve 409 — avisamos antes do clique
-                              // em vez de deixar o afiliado descobrir na tela
-                              // de erro do gateway.
-                              title={c.codigo ? "Abrir a página do produto" : "Abre, mas o gateway recusa sem código (409)"}
-                            >
-                              Abrir
-                            </a>
-                          </div>
-                        ) : null}
-                      </Td>
-                    </Tr>
-                  ))}
-                </TBody>
-              </Table>
-            </TableWrap>
-          </Card>
-        );
-      })}
-
-      {funis.length === 0 && (
-        <Card className="mb-4">
-          <CardContent>
-            <p className="m-0 text-sm text-muted-foreground">
-              {termo ? "Nenhum produto corresponde à busca." : "O administrador ainda não cadastrou produtos neste funil."}
-            </p>
-          </CardContent>
-        </Card>
-      )}
-    </>
-  );
-}
-
 export function TesteCheckout({
   funis,
   produtos,
   codigo,
+  idiomaFixo,
+  funilFixo,
+  idiomaInicial,
 }: {
   funis: Funil[];
   produtos: Array<{ funil: string; idioma: string; produto: string }>;
   codigo: string;
+  idiomaFixo?: string;
+  funilFixo?: string;
+  idiomaInicial?: string;
 }) {
   const [host, setHost] = useState("");
-  const [funil, setFunil] = useState(funis[0]?.id || "");
-  const idiomas = Array.from(new Set(produtos.filter((p) => p.funil === funil).map((p) => p.idioma)));
-  const [idioma, setIdioma] = useState(idiomas[0] || "en");
-  const slots = produtos.filter((p) => p.funil === funil && p.idioma === idioma).map((p) => p.produto);
+  const [funil, setFunil] = useState(funilFixo || funis[0]?.id || "");
+  const funilAtual = funilFixo || funil;
+  const idiomas = idiomasOrdenados(produtos.filter((p) => p.funil === funilAtual).map((p) => p.idioma));
+  const idiomaPedido = idiomaInicial && idiomas.some((i) => mesmoIdioma(i, idiomaInicial)) ? idiomaInicial : "";
+  const [idioma, setIdioma] = useState(idiomaFixo || idiomaPedido || idiomaPadraoPainel(idiomas));
+  const idiomaAtual = idiomaFixo || idioma;
+  const slots = produtos.filter((p) => p.funil === funilAtual && mesmoIdioma(p.idioma, idiomaAtual)).map((p) => p.produto);
   const slotPadrao = slots.find((s) => s === "basic" || s === "basico") || slots[0] || "";
   const [slot, setSlot] = useState(slotPadrao);
   const [res, setRes] = useState("");
   const [carregando, setCarregando] = useState(false);
-  const idiomaEfetivo = idiomas.includes(idioma) ? idioma : idiomas[0] || "en";
+  const idiomaEfetivo = idiomaFixo || (idiomas.some((i) => mesmoIdioma(i, idioma)) ? idioma : idiomaPadraoPainel(idiomas));
   const slotEfetivo = slots.includes(slot) ? slot : slotPadrao;
 
   const motivos: Record<string, string> = {
@@ -498,16 +306,18 @@ export function TesteCheckout({
     setCarregando(true);
     setRes("");
     try {
-      const url = `/api/checkout/gateway?funil=${encodeURIComponent(funil)}&idioma=${encodeURIComponent(idiomaEfetivo)}&slot=${encodeURIComponent(slotEfetivo)}&aff=${encodeURIComponent(codigo)}`;
+      const url = `/api/checkout/gateway?funil=${encodeURIComponent(funilAtual)}&idioma=${encodeURIComponent(idiomaEfetivo)}&slot=${encodeURIComponent(slotEfetivo)}&aff=${encodeURIComponent(codigo)}`;
       const r = await fetch(url);
       const d = await r.json();
       const partes: string[] = [];
       partes.push(d.ok ? `Checkout resolvido: ${d.url}` : `${motivos[String(d.motivo)] || d.motivo}`);
-      if (host) {
-        const rp = await fetch(`/api/pixel?host=${encodeURIComponent(host)}&funil=${encodeURIComponent(funil)}&idioma=${encodeURIComponent(idiomaEfetivo)}&aff=${encodeURIComponent(codigo)}`);
-        const dp = await rp.json();
-        partes.push(dp.pixel_id ? `Pixel do domínio ${host}: ${dp.pixel_id}` : `Domínio ${host} sem pixel configurado`);
-      }
+      const hostPixel = host || (() => {
+        try { return new URL(funis.find((f) => f.id === funilAtual)?.base_url || "").hostname; } catch { return ""; }
+      })();
+      const rp = await fetch(`/api/pixel?host=${encodeURIComponent(hostPixel)}&funil=${encodeURIComponent(funilAtual)}&idioma=${encodeURIComponent(idiomaEfetivo)}&slot=${encodeURIComponent(slotEfetivo)}&aff=${encodeURIComponent(codigo)}`);
+      const dp = await rp.json();
+      const fonte = dp.fonte === "produto" ? "produto" : dp.fonte === "dominio" ? "domínio" : dp.fonte === "produtor" ? "produtor" : "";
+      partes.push(dp.pixel_id ? `Pixel${fonte ? ` (${fonte})` : ""}: ${dp.pixel_id}` : "Nenhum pixel resolvido para este produto");
       setRes(partes.join("\n"));
     } catch {
       setRes("Não foi possível testar agora.");
@@ -520,7 +330,8 @@ export function TesteCheckout({
       <CardHeader>
         <CardTitle>Teste rápido de checkout</CardTitle>
         <CardDescription>
-          Confere se o checkout do produto sai com o seu código e, se informar o domínio, qual pixel ele usa.
+          Escolha o funil, o idioma e o produto e clique em Rodar teste. O resultado mostra se o checkout sai com o seu
+          código e qual pixel a página usa: produto, domínio ou produtor. Este teste não abre o funil e não gera venda.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -528,9 +339,10 @@ export function TesteCheckout({
           <FormField label="Domínio (opcional)" htmlFor="teste-host" className="mb-0">
             <Input value={host} onChange={(e) => setHost(e.target.value)} placeholder="meusite.com" />
           </FormField>
+          {funilFixo ? null : (
           <FormField label="Funil" htmlFor="teste-funil" className="mb-0">
             <Select
-              value={funil}
+              value={funilAtual}
               onChange={(e) => {
                 setFunil(e.target.value);
                 setIdioma("");
@@ -540,11 +352,14 @@ export function TesteCheckout({
               {funis.map((f) => <option key={f.id} value={f.id}>{f.nome || f.id}</option>)}
             </Select>
           </FormField>
+          )}
+          {idiomaFixo ? null : (
           <FormField label="Idioma" htmlFor="teste-idioma" className="mb-0">
             <Select value={idiomaEfetivo} onChange={(e) => { setIdioma(e.target.value); setSlot(""); }}>
-              {idiomas.map((i) => <option key={i} value={i}>{i}</option>)}
+              {idiomas.map((i) => <option key={i} value={i}>{rotuloIdioma(i)}</option>)}
             </Select>
           </FormField>
+          )}
           <FormField label="Produto" htmlFor="teste-produto" className="mb-0">
             <Select value={slotEfetivo} onChange={(e) => setSlot(e.target.value)}>
               {slots.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -552,12 +367,18 @@ export function TesteCheckout({
           </FormField>
         </div>
         <div className="mt-4">
-          <Button variante="primary" onClick={testar} disabled={carregando || !funil || !slotEfetivo} carregando={carregando}>
+          <Button variante="primary" onClick={testar} disabled={carregando || !funilAtual || !slotEfetivo} carregando={carregando}>
             {carregando ? "Testando..." : "Rodar teste"}
           </Button>
         </div>
         {res && (
-          <pre className="mt-4 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{res}</pre>
+          <>
+            <pre className="mt-4 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{res}</pre>
+            <p className="mt-2 mb-0 text-xs text-muted-foreground">
+              Checkout resolvido significa que o link de pagamento saiu. Pixel (produto) é o seu. Sem pixel do produto, a
+              página usa o do domínio; sem domínio, o do produtor. Isso não é uma venda.
+            </p>
+          </>
         )}
       </CardContent>
     </Card>

@@ -3,6 +3,7 @@ import { sessaoAdmin, sessaoAfiliado } from "@/lib/auth";
 import { afiliadoPodeFunil } from "@/lib/afiliado-funis";
 import { abrirSessaoRobo, fecharSessaoRobo, sessaoValida, urlPermitidaDoRobo } from "@/lib/robo";
 import { sql } from "@/lib/db";
+import { pixelEsperadoDoAfiliado } from "@/lib/pixel-produto";
 import { garantirSchema } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
@@ -54,10 +55,12 @@ export async function POST(req: Request) {
       }
     }
 
-    // Pixel: do domínio do afiliado quando existe, senão global. Sem pixel o
-    // robô ainda navega, então não é erro — só fica sem checar esse ponto.
+    // Pixel: produto do afiliado, senão domínio ativo, senão produtor.
     let pixelId = "";
     if (af) {
+      pixelId = await pixelEsperadoDoAfiliado(af.afiliadoId, funil, idioma);
+    }
+    if (af && !pixelId) {
       const d = await sql<{ pixel_id: string | null }>(
         `SELECT pixel_id FROM afiliado_dominios
           WHERE afiliado_id = $1 AND funil = $2 AND status = 'ativo' AND pixel_id IS NOT NULL

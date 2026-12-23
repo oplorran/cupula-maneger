@@ -183,7 +183,7 @@ export async function hostDoCodigo(codigo: string): Promise<string> {
     `SELECT d.host
        FROM afiliado_codigos c
        JOIN afiliado_dominios d ON d.afiliado_id = c.afiliado_id AND d.funil = c.funil
-      WHERE upper(c.codigo) = $1 AND d.pixel_id IS NOT NULL
+      WHERE upper(c.codigo) = $1
       ORDER BY CASE WHEN d.status = 'ativo' THEN 0 ELSE 1 END, d.id
       LIMIT 1`,
     [c],
@@ -251,11 +251,14 @@ export async function pixelDaPagina(entrada: {
   slot?: string | null;
   aff?: string | null;
   productCode?: string | null;
+  pagina?: string | null;
 }): Promise<{ pixel: Pixel | null; fonte: "produto" | "dominio" | "produtor" | null; productCode: string }> {
   await garantirSchema();
   const funil = String(entrada.funil || "").trim().toLowerCase();
-  const idioma = String(entrada.idioma || "en").trim().toLowerCase() || "en";
+  const idiomaBruto = String(entrada.idioma || "en").trim().toLowerCase() || "en";
+  const idioma = idiomaBruto === "pt-iso" ? "pt" : idiomaBruto === "es-iso" ? "es" : idiomaBruto;
   const slot = String(entrada.slot || "").trim().toLowerCase();
+  const pagina = String(entrada.pagina || "").trim().toLowerCase();
   let productCode = String(entrada.productCode || "").trim().toUpperCase();
 
   if (!productCode && funil && slot) {
@@ -263,6 +266,38 @@ export async function pixelDaPagina(entrada: {
       `SELECT product_code FROM checkout_links
         WHERE funil = $1 AND idioma = $2 AND produto = $3 LIMIT 1`,
       [funil, idioma, slot],
+    );
+    productCode = String(rows[0]?.product_code || "").trim().toUpperCase();
+  }
+
+  // Landing sem `data-slot` chega como slot "front". WhatsApp e Vireon usam
+  // outro nome no checkout: sem este recuo o pixel do produto não resolve
+  // na URL padrão do produtor.
+  if (!productCode && funil) {
+    const rows = await sql<{ product_code: string | null }>(
+      `SELECT product_code FROM checkout_links
+        WHERE funil = $1 AND idioma = $2
+          AND COALESCE(trim(product_code), '') <> ''
+          AND (
+            ($3 <> '' AND lower(COALESCE(pagina, '')) = $3)
+            OR ($4 <> '' AND produto = $4)
+            OR ($4 IN ('', 'front') AND produto IN ('front','basic','basico','completo','complete','full','light','essential'))
+          )
+        ORDER BY
+          CASE WHEN $4 <> '' AND produto = $4 THEN 0 ELSE 1 END,
+          CASE produto
+            WHEN 'front' THEN 0
+            WHEN 'basic' THEN 1
+            WHEN 'basico' THEN 2
+            WHEN 'full' THEN 3
+            WHEN 'essential' THEN 4
+            WHEN 'complete' THEN 5
+            WHEN 'completo' THEN 6
+            WHEN 'light' THEN 7
+            ELSE 9
+          END
+        LIMIT 1`,
+      [funil, idioma, pagina, slot],
     );
     productCode = String(rows[0]?.product_code || "").trim().toUpperCase();
   }

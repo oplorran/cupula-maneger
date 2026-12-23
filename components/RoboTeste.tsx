@@ -16,6 +16,7 @@ import {
   Select,
   StatusBadge,
 } from "@/components/ui";
+import { rotuloIdioma } from "@/lib/idioma-painel";
 
 type Funil = { id: string; nome: string; base_url: string; idiomas: string[] };
 
@@ -74,9 +75,22 @@ function idiomaDaUrl(url: string, idiomas: string[]) {
  * O que o iframe faz chega por `postMessage`; o esperado é lido da sessão no
  * banco, então o iframe não consegue "aprovar" a si mesmo.
  */
-export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; codigo?: string; admin?: boolean }) {
-  const [funil, setFunil] = useState(funis[0]?.id || "");
-  const [idioma, setIdioma] = useState(funis[0]?.idiomas[0] || "en");
+export function RoboTeste({
+  funis,
+  codigo,
+  admin = false,
+  idiomaFixo,
+  funilFixo,
+}: {
+  funis: Funil[];
+  codigo?: string;
+  admin?: boolean;
+  idiomaFixo?: string;
+  funilFixo?: string;
+}) {
+  const [funil, setFunil] = useState(funilFixo || funis[0]?.id || "");
+  const funilAtual = funilFixo || funil;
+  const [idioma, setIdioma] = useState(idiomaFixo || (funis[0]?.idiomas.includes("en") ? "en" : funis[0]?.idiomas[0]) || "en");
   const [alvo, setAlvo] = useState("");
   const [urlEntrada, setUrlEntrada] = useState(urlPadrao(funis[0]?.base_url || "", funis[0]?.idiomas[0] || "en"));
   const [sessao, setSessao] = useState("");
@@ -95,38 +109,49 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
   const jaJulgou = useRef(false);
   const urlEditada = useRef(false);
 
-  const funilSel = funis.find((f) => f.id === funil);
+  const funilSel = funis.find((f) => f.id === funilAtual);
 
   // Troca de funil troca os idiomas: derivar evita um efeito só para corrigir
   // o estado, e mantém longe um idioma que o funil novo não publica (404).
   const idiomasDisponiveis = funilSel?.idiomas.length ? funilSel.idiomas : ["en"];
-  const idiomaEfetivo = idiomasDisponiveis.includes(idioma) ? idioma : idiomasDisponiveis[0];
+  const idiomaEfetivo = idiomaFixo
+    ? idiomaFixo
+    : idiomasDisponiveis.includes(idioma)
+      ? idioma
+      : idiomasDisponiveis.includes("en")
+        ? "en"
+        : idiomasDisponiveis[0];
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const urlQ = String(q.get("url") || "").trim();
     const idiomaQ = String(q.get("idioma") || "").trim().toLowerCase();
     const alvoQ = String(q.get("alvo") || "").trim();
-    if (idiomaQ) setIdioma(idiomaQ);
+    if (idiomaQ && !idiomaFixo) setIdioma(idiomaQ);
     if (alvoQ) setAlvo(alvoQ);
     if (urlQ) {
       urlEditada.current = true;
       setUrlEntrada(urlQ);
       const idiomaUrl = idiomaDaUrl(urlQ, funis[0]?.idiomas || []);
-      if (idiomaUrl) setIdioma(idiomaUrl);
+      if (idiomaUrl && !idiomaFixo) setIdioma(idiomaUrl);
     }
-  }, [funis]);
+  }, [funis, idiomaFixo]);
+
+  useEffect(() => {
+    if (!idiomaFixo) return;
+    urlEditada.current = false;
+  }, [idiomaFixo]);
 
   useEffect(() => {
     if (urlEditada.current) return;
     const host = window.location.hostname;
     const local = host === "localhost" || host === "127.0.0.1";
-    if (local && funil === "insta") {
+    if (local && funilAtual === "insta") {
       setUrlEntrada("http://localhost:3100/" + idiomaEfetivo + "/");
       return;
     }
     setUrlEntrada(urlPadrao(funilSel?.base_url || "", idiomaEfetivo));
-  }, [funil, funilSel?.base_url, idiomaEfetivo]);
+  }, [funilAtual, funilSel?.base_url, idiomaEfetivo]);
 
   async function julgar() {
     if (jaJulgou.current) return;
@@ -159,7 +184,7 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
       const r = await fetch("/api/robo/sessao", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ funil, idioma: idiomaEfetivo, alvo, url: urlEntrada }),
+        body: JSON.stringify({ funil: funilAtual, idioma: idiomaEfetivo, alvo, url: urlEntrada }),
       });
       const d = await r.json();
       if (!d.ok) {
@@ -241,17 +266,19 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
   return (
     <Card className="mb-4">
       <CardHeader>
-        <CardTitle>Robô de teste (CS-004)</CardTitle>
+        <CardTitle>Robô de teste</CardTitle>
         <CardDescription>
-          Abre o funil de verdade e confere se o código do produto chega ao checkout, se o pixel é o do domínio e se os
-          eventos saem para o CAPI. Cole a URL com os parâmetros que quiser testar.
+          Abre o funil de verdade. Avance até o checkout e pare no pagamento. O robô confere se o código chega ao
+          checkout, qual pixel disparou (produto, domínio ou produtor) e se os eventos saem para o CAPI. Sucesso aqui
+          significa protocolo ok, não compra aprovada.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="grid gap-4 sm:grid-cols-3">
+          {funilFixo ? null : (
           <FormField label="Funil" htmlFor="robo-funil" className="mb-0">
             <Select
-              value={funil}
+              value={funilAtual}
               onChange={(e) => {
                 urlEditada.current = false;
                 setFunil(e.target.value);
@@ -260,6 +287,8 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
               {funis.map((f) => <option key={f.id} value={f.id}>{f.nome || f.id}</option>)}
             </Select>
           </FormField>
+          )}
+          {idiomaFixo ? null : (
           <FormField label="Idioma" htmlFor="robo-idioma" className="mb-0">
             <Select
               value={idiomaEfetivo}
@@ -268,9 +297,10 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
                 setIdioma(e.target.value);
               }}
             >
-              {idiomasDisponiveis.map((i) => <option key={i} value={i}>{i}</option>)}
+              {idiomasDisponiveis.map((i) => <option key={i} value={i}>{rotuloIdioma(i)}</option>)}
             </Select>
           </FormField>
+          )}
           <FormField label="Usuário ou telefone (opcional)" htmlFor="robo-alvo" className="mb-0">
             <Input value={alvo} onChange={(e) => setAlvo(e.target.value)} placeholder="@perfil ou telefone" />
           </FormField>
@@ -289,14 +319,14 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
               urlEditada.current = true;
               setUrlEntrada(e.target.value);
               const idiomaUrl = idiomaDaUrl(e.target.value, idiomasDisponiveis);
-              if (idiomaUrl) setIdioma(idiomaUrl);
+              if (idiomaUrl && !idiomaFixo) setIdioma(idiomaUrl);
             }}
             placeholder="https://funil.exemplo/en/?aff=CODIGO"
           />
         </FormField>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button variante="primary" onClick={iniciar} disabled={rodando || !funil || !idiomaEfetivo || !urlEntrada} carregando={rodando}>
+          <Button variante="primary" onClick={iniciar} disabled={rodando || !funilAtual || !idiomaEfetivo || !urlEntrada} carregando={rodando}>
             {rodando ? "Robô rodando..." : "Rodar robô"}
           </Button>
           {url && <Button variante="secondary" onClick={encerrar}>Fechar</Button>}
@@ -340,7 +370,9 @@ export function RoboTeste({ funis, codigo, admin = false }: { funis: Funil[]; co
         {veredito && (
           <Alert tom={veredito.ok ? "ok" : "erro"} papel="status" titulo={veredito.ok ? "Protocolo aprovado" : "Protocolo reprovado"} className="mt-4">
             {veredito.ok ? (
-              <p className="m-0 text-sm">Checkout com o código, pixel do domínio e CAPI identificados.</p>
+              <p className="m-0 text-sm">
+                Checkout com o código, pixel e CAPI identificados. Isso não é uma venda e não confirma comissão.
+              </p>
             ) : (
               <ul className="m-0 list-disc pl-5 text-sm">
                 {veredito.motivos.map((m, i) => <li key={i}>{m}</li>)}

@@ -15,16 +15,18 @@ const MENU: GrupoNavegacao[] = [
     rotulo: "Divulgação",
     itens: [
       { href: "/afiliado", label: "Início", exato: true, icone: ICONES.visaoGeral },
-      { href: "/afiliado/links", label: "Links", icone: ICONES.funis },
+      { href: "/afiliado/links", label: "Produtos", icone: ICONES.funis },
       { href: "/afiliado/dominios", label: "Domínios", icone: ICONES.dominios },
+      { href: "/afiliado/testes", label: "Testes", icone: ICONES.testes },
     ],
   },
 ];
 
 const ROTULOS: Record<string, string> = {
   afiliado: "Início",
-  links: "Links",
+  links: "Produtos",
   dominios: "Domínios",
+  testes: "Testes",
 };
 
 function trilhaDe(caminho: string) {

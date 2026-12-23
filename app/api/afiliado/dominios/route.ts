@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { afiliadoPodeFunil } from "@/lib/afiliado-funis";
 import { sessaoAfiliado } from "@/lib/auth";
 import { cifrar, decifrar } from "@/lib/cripto";
-import { removerDominioCupula, publicarDominioProprio, verificarDominioCupula } from "@/lib/cupula-mcp";
+import { cadastrarUrlCupula, removerDominioCupula, removerUrlCupula, publicarDominioProprio, verificarDominioCupula } from "@/lib/cupula-mcp";
 import { sql } from "@/lib/db";
 import { normalizarHost } from "@/lib/pixel-resolver";
 import { garantirSchema } from "@/lib/schema";
@@ -57,22 +57,34 @@ export async function POST(req: Request) {
     const af = { id: s.afiliadoId };
 
     if (b.remover) {
-      const row = await sql<{ cupula_id: string | null }>(
-        `SELECT cupula_id FROM afiliado_dominios WHERE host = $1 AND afiliado_id = $2`,
+      const row = await sql<{ cupula_id: string | null; funil: string | null }>(
+        `SELECT cupula_id, funil FROM afiliado_dominios WHERE host = $1 AND afiliado_id = $2`,
         [host, af.id],
       );
       if (!row[0]) return NextResponse.json({ ok: false, motivo: "vazio" }, { status: 404 });
       if (row[0].cupula_id) await removerDominioCupula(row[0].cupula_id).catch(() => {});
+      const site = await sql<{ site_cupula: string | null }>(
+        `SELECT site_cupula FROM funis WHERE id = $1 LIMIT 1`,
+        [String(row[0].funil || "")],
+      );
+      const slugSite = String(site[0]?.site_cupula || row[0].funil || "").trim();
+      if (slugSite) await removerUrlCupula(slugSite, `https://${host}/`).catch(() => {});
       await sql(`DELETE FROM afiliado_dominios WHERE host = $1 AND afiliado_id = $2`, [host, af.id]);
       return NextResponse.json({ ok: true, dominios: await listarDoAfiliado(af.id) });
     }
 
     if (b.verificar) {
-      const row = await sql<{ cupula_id: string | null; nameservers: string | null }>(
-        `SELECT cupula_id, nameservers FROM afiliado_dominios WHERE host = $1 AND afiliado_id = $2`,
+      const row = await sql<{ cupula_id: string | null; nameservers: string | null; funil: string | null }>(
+        `SELECT cupula_id, nameservers, funil FROM afiliado_dominios WHERE host = $1 AND afiliado_id = $2`,
         [host, af.id],
       );
       if (!row[0]) return NextResponse.json({ ok: false, motivo: "vazio" }, { status: 404 });
+      const site = await sql<{ site_cupula: string | null }>(
+        `SELECT site_cupula FROM funis WHERE id = $1 LIMIT 1`,
+        [String(row[0].funil || "")],
+      );
+      const slugSite = String(site[0]?.site_cupula || row[0].funil || "").trim();
+      if (slugSite) await cadastrarUrlCupula(slugSite, `https://${host}/`).catch(() => {});
       const chk = await verificarDominioCupula(row[0].cupula_id || "", host);
       const ns = chk.nameservers.length ? chk.nameservers.join("\n") : row[0].nameservers || "";
       await sql(
@@ -104,8 +116,8 @@ export async function POST(req: Request) {
       if (!atual[0]) return NextResponse.json({ ok: false, motivo: "vazio" }, { status: 404 });
       const pixelFinal = pid || String(atual[0].pixel_id || "");
       const tokenFinal = token ? cifrar(token) : String(atual[0].pixel_token || "");
-      if (!pixelFinal) return NextResponse.json({ ok: false, motivo: "pixel" }, { status: 400 });
-      if (!tokenFinal) return NextResponse.json({ ok: false, motivo: "token" }, { status: 400 });
+      if (pixelFinal && !tokenFinal) return NextResponse.json({ ok: false, motivo: "token" }, { status: 400 });
+      if (tokenFinal && !pixelFinal) return NextResponse.json({ ok: false, motivo: "pixel" }, { status: 400 });
 
       const tiktokId = String(b.tiktokId || b.tiktok_pixel_id || "").trim();
       const tiktokTokenBruto = Object.prototype.hasOwnProperty.call(b, "tiktokToken")
@@ -122,24 +134,29 @@ export async function POST(req: Request) {
                 tiktok_token = $6,
                 atualizado_em = now()
           WHERE host = $1 AND afiliado_id = $4`,
-        [host, pixelFinal, tokenFinal, af.id, tiktokIdFinal || null, tiktokTokenFinal || null],
+        [host, pixelFinal || null, tokenFinal || null, af.id, tiktokIdFinal || null, tiktokTokenFinal || null],
       );
       return NextResponse.json({ ok: true, dominios: await listarDoAfiliado(af.id) });
     }
 
-    // Pixel e token sao obrigatorios no cadastro: dominio sem par nao manda
-    // evento para ninguem e o afiliado so descobre quando a venda nao aparece.
+    // Pixel do produto é a fonte principal. No domínio, pixel/token da Meta
+    // ficam opcionais (legado). TikTok continua no host neste ciclo.
     const pid = String(b.pixelId || "").trim();
-    if (!/^\d{10,20}$/.test(pid)) return NextResponse.json({ ok: false, motivo: "pixel" }, { status: 400 });
     const tokenBruto = String(b.pixelToken || "").trim();
-    if (tokenBruto.length < 20) return NextResponse.json({ ok: false, motivo: "token" }, { status: 400 });
+    if (pid && !/^\d{10,20}$/.test(pid)) return NextResponse.json({ ok: false, motivo: "pixel" }, { status: 400 });
+    if (tokenBruto && tokenBruto.length < 20) return NextResponse.json({ ok: false, motivo: "token" }, { status: 400 });
+    if (pid && !tokenBruto) return NextResponse.json({ ok: false, motivo: "token" }, { status: 400 });
+    if (tokenBruto && !pid) return NextResponse.json({ ok: false, motivo: "pixel" }, { status: 400 });
 
     if (!host || !/^[a-z0-9.-]+$/.test(host) || host.includes("..") || !host.includes(".")) {
       return NextResponse.json({ ok: false, motivo: "formato" }, { status: 400 });
     }
     const funil = String(b.funil || "").trim().toLowerCase();
     if (!funil) return NextResponse.json({ ok: false, motivo: "funil" }, { status: 400 });
-    const funilOk = await sql(`SELECT 1 FROM funis WHERE id = $1 AND ativo = true LIMIT 1`, [funil]);
+    const funilOk = await sql<{ site_cupula: string | null }>(
+      `SELECT site_cupula FROM funis WHERE id = $1 AND ativo = true LIMIT 1`,
+      [funil],
+    );
     if (!funilOk.length) return NextResponse.json({ ok: false, motivo: "funil" }, { status: 400 });
     // Registrar domínio para funil que o afiliado não tem liberado gerava um
     // domínio inútil: o gateway barra o acesso e o link dele não abre.
@@ -152,15 +169,20 @@ export async function POST(req: Request) {
     const noSistema = await sql(`SELECT 1 FROM dominios_sistema WHERE lower(host) = $1 LIMIT 1`, [host]);
     if (noSistema.length) return NextResponse.json({ ok: false, motivo: "em_uso" }, { status: 409 });
 
+    const slugSite = String(funilOk[0].site_cupula || funil).trim() || funil;
     let cupula;
     try {
-      // `funil` é o slug do funil, mas o site na Cúpula tem outro slug: sem
-      // passá-lo o domínio do afiliado era anexado ao site do painel e abria o
-      // painel em vez do funil.
-      cupula = await publicarDominioProprio(host, funil);
+      // O site na Cúpula tem slug próprio (`insta-funnel-molde`, não `insta`).
+      // Sem isso o domínio era anexado ao painel.
+      cupula = await publicarDominioProprio(host, slugSite);
     } catch (erro) {
       console.error("[afiliado-dominios] cupula", erro instanceof Error ? erro.message : erro);
       return NextResponse.json({ ok: false, motivo: "cupula" }, { status: 502 });
+    }
+    try {
+      await cadastrarUrlCupula(slugSite, `https://${host}/`);
+    } catch (erro) {
+      console.error("[afiliado-dominios] cadastrar_url", erro instanceof Error ? erro.message : erro);
     }
     const dns = cupula.dns || cupula.status || "pending";
     const status = /active|ativo/i.test(dns) ? "ativo" : "pendente";
@@ -177,8 +199,8 @@ export async function POST(req: Request) {
         cupula.id || null,
         cupula.nameservers.join("\n") || null,
         dns,
-        pid,
-        cifrar(tokenBruto),
+        pid || null,
+        tokenBruto ? cifrar(tokenBruto) : null,
         tiktokId || null,
         tiktokTokenBruto ? cifrar(tiktokTokenBruto) : null,
       ],

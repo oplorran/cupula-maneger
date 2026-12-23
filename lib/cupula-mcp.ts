@@ -157,6 +157,24 @@ export async function verificarDominioCupula(id: string, host = "") {
   return { status, nameservers, ativo: status === "active" || status === "ativo" };
 }
 
+export async function cadastrarUrlCupula(slug: string, url: string) {
+  const s = String(slug || "").trim();
+  const u = String(url || "").trim();
+  if (!s || !u) return;
+  await chamarCupula("cadastrar_url", { slug: s, url: u });
+}
+
+export async function removerUrlCupula(slug: string, url: string) {
+  const s = String(slug || "").trim();
+  const u = String(url || "").trim();
+  if (!s || !u) return;
+  try {
+    await chamarCupula("remover_url", { slug: s, url: u });
+  } catch {
+    /* lista pode já não ter o endereço */
+  }
+}
+
 export async function removerDominioCupula(id: string) {
   if (!id) return;
   try {

@@ -12,8 +12,10 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  FormField,
   Input,
   Mono,
+  Select,
   StatusBadge,
   Table,
   TableWrap,
@@ -23,6 +25,7 @@ import {
   THead,
   Tr,
 } from "@/components/ui";
+import { idiomaPadraoPainel, idiomasOrdenados, mesmoIdioma, rotuloIdioma } from "@/lib/idioma-painel";
 import { linkDoProduto as linkDe } from "@/lib/link-produto";
 
 type Produto = { idioma: string; slot: string; link: string; plataforma: string; codigo: string };
@@ -48,6 +51,7 @@ export function AfiliadoAtribuicao({
   const [aberto, setAberto] = useState<string>("");
   const [rascunho, setRascunho] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState<string>("");
+  const [idiomaPorFunil, setIdiomaPorFunil] = useState<Record<string, string>>({});
 
   const chave = (funil: string, p: Produto) => `${funil}|${p.idioma}|${p.slot}`;
   const valor = (funil: string, p: Produto) => rascunho[chave(funil, p)] ?? p.codigo;
@@ -187,6 +191,28 @@ export function AfiliadoAtribuicao({
                       </p>
                     ) : (
                       <div className="grid gap-3">
+                        {(() => {
+                          const idiomasFunil = idiomasOrdenados(f.produtos.map((p) => p.idioma));
+                          const escolhido = idiomaPorFunil[f.id];
+                          const idiomaAtivo = escolhido && idiomasFunil.some((i) => mesmoIdioma(i, escolhido))
+                            ? escolhido
+                            : idiomaPadraoPainel(idiomasFunil);
+                          return idiomasFunil.length > 1 ? (
+                            <FormField label="Idioma" htmlFor={`idioma-atribuicao-${f.id}`} className="mb-0 max-w-xs">
+                              <Select
+                                value={idiomaAtivo}
+                                aria-label={`Idioma dos códigos de ${f.nome}`}
+                                onChange={(e) => setIdiomaPorFunil({ ...idiomaPorFunil, [f.id]: e.target.value })}
+                              >
+                                {idiomasFunil.map((i) => (
+                                  <option key={i} value={i}>
+                                    {rotuloIdioma(i)} ({f.produtos.filter((p) => mesmoIdioma(p.idioma, i)).length})
+                                  </option>
+                                ))}
+                              </Select>
+                            </FormField>
+                          ) : null;
+                        })()}
                         <TableWrap>
                           <Table>
                             <THead>
@@ -199,12 +225,19 @@ export function AfiliadoAtribuicao({
                               </Tr>
                             </THead>
                             <TBody>
-                              {f.produtos.map((p) => {
+                              {f.produtos.filter((p) => {
+                                const idiomasFunil = idiomasOrdenados(f.produtos.map((x) => x.idioma));
+                                const escolhido = idiomaPorFunil[f.id];
+                                const idiomaAtivo = escolhido && idiomasFunil.some((i) => mesmoIdioma(i, escolhido))
+                                  ? escolhido
+                                  : idiomaPadraoPainel(idiomasFunil);
+                                return mesmoIdioma(p.idioma, idiomaAtivo);
+                              }).map((p) => {
                                 const checkoutVazio = !String(p.link || "").trim();
                                 const link = checkoutVazio ? "" : linkDe(f.base_url, p, valor(f.id, p));
                                 return (
                                   <Tr key={chave(f.id, p)}>
-                                    <Td>{p.idioma}</Td>
+                                    <Td>{rotuloIdioma(p.idioma)}</Td>
                                     <Td>
                                       <Mono>{p.slot}</Mono>
                                     </Td>
@@ -226,7 +259,7 @@ export function AfiliadoAtribuicao({
                                             className="min-w-36"
                                             placeholder={p.plataforma === "paggins" ? "código da conta" : "PPA…"}
                                             value={valor(f.id, p)}
-                                            aria-label={`Código de ${p.idioma}/${p.slot}`}
+                                            aria-label={`Código de ${rotuloIdioma(p.idioma)}/${p.slot}`}
                                             // Vazio é permitido (apaga), mas avisa antes de
                                             // salvar: o slot fica vendendo sem atribuição.
                                             aria-invalid={!valor(f.id, p).trim()}

@@ -1,8 +1,8 @@
-import { PageHeader  } from "@/components/ui";
-import { AfiliadoLinks, TesteCheckout } from "@/components/AfiliadoDominios";
-import { RoboTeste } from "@/components/RoboTeste";
+import { Suspense } from "react";
+import { PageHeader } from "@/components/ui";
+import { AfiliadoPainelIdioma } from "@/components/AfiliadoPainelIdioma";
+import { produtosDoAfiliado } from "@/lib/afiliado-produtos";
 import { sessaoAfiliado } from "@/lib/auth";
-import { checkoutsDoAfiliado } from "@/lib/afiliado-checkouts";
 import { garantirSchema } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
@@ -13,24 +13,19 @@ export default async function AfiliadoLinksPage() {
   if (!s) return null;
   await garantirSchema();
 
-  const { checkouts, funis } = await checkoutsDoAfiliado(s.afiliadoId, s.codigoDivulgacao);
+  const { cards, funis } = await produtosDoAfiliado(s.afiliadoId, s.codigoDivulgacao);
 
   return (
     <>
-      <PageHeader titulo="Links" descricao="Um link por produto, já com o seu código" />
+      <PageHeader titulo="Produtos" descricao="Prévia da entrada, pixel do produto e domínio próprio" />
 
-      <AfiliadoLinks codigo={s.codigoDivulgacao} checkouts={checkouts} funisLiberados={funis.length} />
-
-      <TesteCheckout
-        funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url }))}
-        produtos={checkouts.map((c) => ({ funil: c.funil, idioma: c.idioma, produto: c.produto }))}
-        codigo={s.codigoDivulgacao}
-      />
-
-      <RoboTeste
-        funis={funis.map((f) => ({ id: f.id, nome: f.nome, base_url: f.base_url, idiomas: f.idiomas }))}
-        codigo={s.codigoDivulgacao}
-      />
+      <Suspense fallback={null}>
+        <AfiliadoPainelIdioma
+          codigo={s.codigoDivulgacao}
+          cards={cards}
+          funis={funis}
+        />
+      </Suspense>
     </>
   );
 }
