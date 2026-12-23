@@ -41,7 +41,7 @@ export async function checkoutsDoAfiliado(
   const mapaCodigo = new Map(codigos.map((c) => [`${c.funil}|${c.idioma}|${normalizarSlot(c.slot)}`, c.codigo]));
 
   const checkouts = (await listarCheckoutLinks())
-    .filter((c) => liberados.has(c.funil))
+    .filter((c) => liberados.has(c.funil) && String(c.link || "").trim())
     .map((c) => {
       const funil = funis.find((f) => f.id === c.funil);
       const codigo = mapaCodigo.get(`${c.funil}|${c.idioma}|${normalizarSlot(c.produto)}`) || "";

@@ -200,7 +200,8 @@ export function AfiliadoAtribuicao({
                             </THead>
                             <TBody>
                               {f.produtos.map((p) => {
-                                const link = linkDe(f.base_url, p, valor(f.id, p));
+                                const checkoutVazio = !String(p.link || "").trim();
+                                const link = checkoutVazio ? "" : linkDe(f.base_url, p, valor(f.id, p));
                                 return (
                                   <Tr key={chave(f.id, p)}>
                                     <Td>{p.idioma}</Td>
@@ -208,25 +209,39 @@ export function AfiliadoAtribuicao({
                                       <Mono>{p.slot}</Mono>
                                     </Td>
                                     <Td>
-                                      <StatusBadge estado="neutro">{PLATAFORMA[p.plataforma] || p.plataforma || "-"}</StatusBadge>
+                                      {checkoutVazio ? (
+                                        <StatusBadge estado="aviso" detalhe="Este slot não tem URL de checkout.">
+                                          Checkout vazio
+                                        </StatusBadge>
+                                      ) : (
+                                        <StatusBadge estado="neutro">{PLATAFORMA[p.plataforma] || p.plataforma || "-"}</StatusBadge>
+                                      )}
                                     </Td>
                                     <Td>
-                                      <Input
-                                        className="min-w-36"
-                                        placeholder={p.plataforma === "paggins" ? "código da conta" : "PPA…"}
-                                        value={valor(f.id, p)}
-                                        aria-label={`Código de ${p.idioma}/${p.slot}`}
-                                        // Vazio é permitido (apaga), mas avisa antes de
-                                        // salvar: o slot fica vendendo sem atribuição.
-                                        aria-invalid={!valor(f.id, p).trim()}
-                                        onChange={(e) => setRascunho({ ...rascunho, [chave(f.id, p)]: e.target.value })}
-                                      />
-                                      {!valor(f.id, p).trim() ? (
-                                        <span className="mt-1 block text-xs font-medium text-destructive">vazio</span>
-                                      ) : null}
+                                      {checkoutVazio ? (
+                                        <span className="text-sm font-medium text-warning">Checkout vazio — sem código a pedir</span>
+                                      ) : (
+                                        <>
+                                          <Input
+                                            className="min-w-36"
+                                            placeholder={p.plataforma === "paggins" ? "código da conta" : "PPA…"}
+                                            value={valor(f.id, p)}
+                                            aria-label={`Código de ${p.idioma}/${p.slot}`}
+                                            // Vazio é permitido (apaga), mas avisa antes de
+                                            // salvar: o slot fica vendendo sem atribuição.
+                                            aria-invalid={!valor(f.id, p).trim()}
+                                            onChange={(e) => setRascunho({ ...rascunho, [chave(f.id, p)]: e.target.value })}
+                                          />
+                                          {!valor(f.id, p).trim() ? (
+                                            <span className="mt-1 block text-xs font-medium text-destructive">vazio</span>
+                                          ) : null}
+                                        </>
+                                      )}
                                     </Td>
                                     <Td>
-                                      {link ? (
+                                      {checkoutVazio ? (
+                                        <StatusBadge estado="aviso">Checkout vazio</StatusBadge>
+                                      ) : link ? (
                                         <ButtonLink href={link} variante="secondary" tamanho="sm" target="_blank" rel="noreferrer">
                                           Abrir
                                         </ButtonLink>

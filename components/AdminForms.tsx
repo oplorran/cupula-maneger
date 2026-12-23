@@ -592,13 +592,18 @@ export function FunilProdutos({
         <CardTitle>{editando ? `Editar produto ${editando.idioma}/${editando.produto}` : "Novo produto"}</CardTitle>
         <CardDescription>
           Cadastre cada checkout e indique a página em que ele entra. O front pode ter dois botões; o upsell, um.
-          A plataforma sai do link e define o parâmetro do código.
+          A plataforma sai do link e define o parâmetro do código. Link vazio deixa o slot sem checkout.
         </CardDescription>
       </CardHeader>
       <CardContent>
       <Erro msg={erro} />
       {paginas.length === 0 && (
         <Alert tom="aviso" papel="status" className="mb-3">Cadastre as páginas acima antes de ligar um checkout.</Alert>
+      )}
+      {produtos.some((p) => !String(p.link || "").trim()) && (
+        <Alert tom="aviso" papel="status" className="mb-3">
+          Há checkout vazio neste funil. O slot continua cadastrado, mas a página não abre pagamento até você colocar o link.
+        </Alert>
       )}
       <form
         key={editando ? `${editando.idioma}|${editando.produto}` : "novo"}
@@ -633,14 +638,14 @@ export function FunilProdutos({
           <FormField
             label="Link do checkout"
             htmlFor="produto-link"
-            obrigatorio
+            hint="Deixe vazio para marcar o checkout como vazio. A página não vende esse slot até o link voltar."
             erro={linkRuim ? "Plataforma não reconhecida neste link." : undefined}
             className="mb-0"
           >
             <Input
               name="link"
               defaultValue={editando?.link || ""}
-              type="url"
+              type="text"
               placeholder="https://go.perfectpay.com.br/..."
               // A plataforma é deduzida do link: link fora dos domínios
               // conhecidos grava produto que o gateway não resolve.
@@ -690,16 +695,26 @@ export function FunilProdutos({
                   </Td>
                   <Td className="font-medium">{p.produto}</Td>
                   <Td className="max-w-[24rem] truncate">
-                    <Mono title={p.link}>{p.link}</Mono>
+                    {String(p.link || "").trim() ? (
+                      <Mono title={p.link}>{p.link}</Mono>
+                    ) : (
+                      <StatusBadge estado="aviso" detalhe="Este slot não tem URL de checkout. A página não abre pagamento.">
+                        Checkout vazio
+                      </StatusBadge>
+                    )}
                   </Td>
                   <Td>
                     <Mono>{p.product_code || "-"}</Mono>
                   </Td>
                   <Td>
-                    <StatusBadge estado={p.plataforma === "outro" ? "erro" : "neutro"}>{p.plataforma}</StatusBadge>
+                    {String(p.link || "").trim() ? (
+                      <StatusBadge estado={p.plataforma === "outro" ? "erro" : "neutro"}>{p.plataforma}</StatusBadge>
+                    ) : (
+                      <StatusBadge estado="aviso">vazio</StatusBadge>
+                    )}
                   </Td>
                   <Td>
-                    <Mono>{p.parametro}</Mono>
+                    <Mono>{String(p.link || "").trim() ? p.parametro : "-"}</Mono>
                   </Td>
                   <Td className="whitespace-nowrap text-right">
                     <div className="flex justify-end gap-2">

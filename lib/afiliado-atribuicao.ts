@@ -47,7 +47,7 @@ export async function atribuicoesDoAfiliado(afiliadoId: number): Promise<FunilAt
 
   const slots = await sql<{ funil: string; idioma: string; slot: string; link: string }>(
     `SELECT funil, idioma, produto AS slot, link FROM checkout_links
-      WHERE link <> '' ORDER BY funil, idioma, produto`,
+      ORDER BY funil, idioma, produto`,
   );
   const codigos = await sql<{ funil: string; idioma: string; slot: string; codigo: string }>(
     `SELECT funil, idioma, slot, codigo FROM afiliado_codigos
@@ -76,7 +76,7 @@ export async function atribuicoesDoAfiliado(afiliadoId: number): Promise<FunilAt
       ativo: Boolean(f.ativo),
       liberado: Boolean(f.liberado),
       produtos,
-      faltando: produtos.filter((p) => p.plataforma !== "" && !p.codigo).length,
+      faltando: produtos.filter((p) => p.link && p.plataforma !== "" && !p.codigo).length,
     };
   });
 }
@@ -104,7 +104,7 @@ export async function salvarAtribuicao(entrada: {
   if (!afiliadoId || !funil) return { ok: false, motivo: "dados" };
 
   const checkouts = await sql<{ idioma: string; slot: string; link: string }>(
-    `SELECT idioma, produto AS slot, link FROM checkout_links WHERE funil = $1 AND link <> ''`,
+    `SELECT idioma, produto AS slot, link FROM checkout_links WHERE funil = $1`,
     [funil],
   );
   const linkDe = new Map(checkouts.map((c) => [`${c.idioma}|${normalizarSlot(c.slot)}`, c.link]));
@@ -116,7 +116,9 @@ export async function salvarAtribuicao(entrada: {
     const slot = normalizarSlot(c.slot);
     const codigo = String(c.codigo || "").trim().toUpperCase();
     const link = linkDe.get(`${idioma}|${slot}`);
-    if (!link) continue;
+    // Slot sem link: o código antigo permanece. Checkout vazio não pede código
+    // e salvar a ficha não pode apagar o que já estava gravado.
+    if (link === undefined || !String(link).trim()) continue;
     if (!codigo) {
       limpos.push({ idioma, slot, codigo: "", plataforma: "" });
       continue;

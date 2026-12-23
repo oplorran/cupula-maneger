@@ -104,6 +104,17 @@ async function ofertarLinha(
   pedido: { funil: string; idioma: string; afiliadoId: number; upsell: boolean; query: URLSearchParams },
 ): Promise<OfertaCheckout> {
   const slot = normalizarSlot(linha.produto);
+  if (!String(linha.link || "").trim()) {
+    return {
+      ok: false,
+      status: 409,
+      motivo: "checkout_vazio",
+      funil: pedido.funil,
+      idioma: pedido.idioma,
+      slot,
+      pagina: linha.pagina,
+    };
+  }
   let codigo = "";
   let origem: "slot" | "nenhum" = "nenhum";
   let plataforma = "";
