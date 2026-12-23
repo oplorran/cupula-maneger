@@ -91,16 +91,21 @@ export async function listarCheckoutLinks(funil = ""): Promise<LinhaCheckout[]> 
   return rows.map(daLinha);
 }
 
-export async function listarCheckoutsDaPagina(funil: string, idioma: string, pagina: string): Promise<LinhaCheckout[]> {
+export async function listarLinhasDaPagina(funil: string, idioma: string, pagina: string): Promise<LinhaCheckout[]> {
   await garantirSchema();
   const pag = normalizarPagina(pagina);
   const rows = await sql<RowCheckout>(
     `SELECT funil, idioma, produto, pagina, link, product_code FROM checkout_links
-      WHERE funil = $1 AND idioma = $2 AND pagina = $3 AND link <> ''
+      WHERE funil = $1 AND idioma = $2 AND pagina = $3
       ORDER BY produto`,
     [funil, idioma, pag],
   );
   return rows.map(daLinha);
+}
+
+export async function listarCheckoutsDaPagina(funil: string, idioma: string, pagina: string): Promise<LinhaCheckout[]> {
+  const linhas = await listarLinhasDaPagina(funil, idioma, pagina);
+  return linhas.filter((linha) => String(linha.link || "").trim());
 }
 
 export async function salvarCheckoutLink(entrada: {

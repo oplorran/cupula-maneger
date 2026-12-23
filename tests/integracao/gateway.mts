@@ -65,4 +65,55 @@ export async function casos({ ok, sql, gateway, pagina, rotas }: Api) {
   r = await rotas.pagina(pagina({ funil: "it-gw", idioma: "en", pagina: "obrigado.html" }));
   const fora = await r.json();
   ok("pagina nao cadastrada -> 404", r.status === 404 && fora.motivo === "pagina_nao_cadastrada", `${r.status} ${fora.motivo}`);
+
+  await sql(
+    `INSERT INTO funil_paginas (funil, caminho, nome, ordem) VALUES ('it-gw', 'upsell/up2', 'Upsell 2', 20)
+     ON CONFLICT (funil, caminho) DO NOTHING`,
+  );
+  await sql(
+    `INSERT INTO checkout_links (funil, idioma, produto, pagina, link)
+     VALUES ('it-gw', 'en', 'up2', 'upsell/up2', '')
+     ON CONFLICT (funil, idioma, produto) DO UPDATE SET pagina = EXCLUDED.pagina, link = EXCLUDED.link`,
+  );
+
+  r = await rotas.gateway(gateway({ funil: "it-gw", idioma: "en", slot: "up2", pagina: "upsell/up2" }));
+  const vazioGw = await r.json();
+  ok("gateway slot vazio -> 409 checkout_vazio", r.status === 409 && vazioGw.motivo === "checkout_vazio", `${r.status} ${vazioGw.motivo}`);
+  ok("gateway slot vazio nao entrega URL", !vazioGw.url, String(vazioGw.url || ""));
+
+  r = await rotas.gateway(gateway({ funil: "it-gw", idioma: "en", pagina: "upsell/up2" }));
+  const vazioGwPagina = await r.json();
+  ok("gateway sem slot em pagina so vazia -> 409", r.status === 409 && vazioGwPagina.motivo === "checkout_vazio", `${r.status} ${vazioGwPagina.motivo}`);
+
+  r = await rotas.pagina(pagina({ funil: "it-gw", idioma: "en", pagina: "upsell/up2" }));
+  const vazioPagina = await r.json();
+  ok("pagina so com slot vazio -> 409 checkout_vazio", r.status === 409 && vazioPagina.motivo === "checkout_vazio", `${r.status} ${vazioPagina.motivo}`);
+  ok("pagina vazia lista o slot sem URL", Array.isArray(vazioPagina.checkouts) && vazioPagina.checkouts.length === 1 && vazioPagina.checkouts[0].motivo === "checkout_vazio" && !vazioPagina.checkouts[0].url, JSON.stringify(vazioPagina.checkouts || []));
+
+  r = await rotas.gateway(gateway({ funil: "it-gw", idioma: "en", slot: "up2", pagina: "upsell/up2", aff: "AFF-QA-GW" }));
+  const vazioAff = await r.json();
+  ok("afiliado em slot vazio continua checkout_vazio", r.status === 409 && vazioAff.motivo === "checkout_vazio", `${r.status} ${vazioAff.motivo}`);
+
+  await sql(
+    `UPDATE checkout_links SET link = '' WHERE funil = 'it-gw' AND idioma = 'en' AND produto = 'completo'`,
+  );
+  r = await rotas.pagina(pagina({ funil: "it-gw", idioma: "en", pagina: "index.html" }));
+  const mista = await r.json();
+  const preenchido = (mista.checkouts || []).find((c: { slot?: string }) => c.slot === "front");
+  const vazioMisto = (mista.checkouts || []).find((c: { slot?: string }) => c.slot === "completo");
+  ok("pagina mista continua 200", r.status === 200 && mista.ok === true, `${r.status} ${mista.ok}`);
+  ok("pagina mista entrega o slot preenchido", Boolean(preenchido && preenchido.ok && preenchido.url), JSON.stringify(preenchido || {}));
+  ok("pagina mista marca o slot vazio", Boolean(vazioMisto && vazioMisto.ok === false && vazioMisto.motivo === "checkout_vazio" && !vazioMisto.url), JSON.stringify(vazioMisto || {}));
+
+  await sql(
+    `INSERT INTO funil_paginas (funil, caminho, nome, ordem) VALUES ('it-gw', 'upsell/up3', 'Upsell 3', 30)
+     ON CONFLICT (funil, caminho) DO NOTHING`,
+  );
+  r = await rotas.pagina(pagina({ funil: "it-gw", idioma: "en", pagina: "upsell/up3" }));
+  const semLinha = await r.json();
+  ok("pagina cadastrada sem linha -> 404 checkout_nao_encontrado", r.status === 404 && semLinha.motivo === "checkout_nao_encontrado", `${r.status} ${semLinha.motivo}`);
+
+  r = await rotas.gateway(gateway({ funil: "it-gw", idioma: "en", slot: "nao-existe", pagina: "index.html" }));
+  const inexistente = await r.json();
+  ok("slot inexistente -> 404 checkout_nao_encontrado", r.status === 404 && inexistente.motivo === "checkout_nao_encontrado", `${r.status} ${inexistente.motivo}`);
 }

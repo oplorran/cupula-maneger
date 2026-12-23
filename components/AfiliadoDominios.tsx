@@ -488,6 +488,7 @@ export function TesteCheckout({
     codigo_do_slot: "Você não tem código cadastrado neste produto — peça ao administrador.",
     plataforma_sem_codigo: "O checkout deste produto não aceita código de afiliado.",
     checkout_nao_encontrado: "O administrador não cadastrou checkout para este produto.",
+    checkout_vazio: "Este checkout está vazio: o produto existe, mas ainda não tem link de pagamento.",
     pagina_nao_cadastrada: "A página deste produto ainda não está cadastrada no funil.",
     precisa_slot: "Escolha o produto deste checkout.",
     checkout_fora_da_pagina: "Esse produto não entra na página informada.",

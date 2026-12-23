@@ -1,7 +1,7 @@
 import { sql } from "./db";
 import { codigoParaSlot, ehUpsell, normalizarSlot } from "./afiliado-codigos";
 import { donoDoCodigo } from "./afiliado-identidade";
-import { linkDoCheckout, listarCheckoutsDaPagina, type LinhaCheckout } from "./checkout-mapa";
+import { linkDoCheckout, listarCheckoutsDaPagina, listarLinhasDaPagina, type LinhaCheckout } from "./checkout-mapa";
 import { anexarParamsCheckout } from "./jornada-url";
 import { paginaCadastrada } from "./pagina-mapa";
 import { caminhoDeCadastro, normalizarPagina } from "./pagina-funil";
@@ -216,6 +216,18 @@ export async function resolverCheckout(pedido: PedidoCheckout): Promise<OfertaCh
     if (daPagina.length === 1) linha = daPagina[0];
     else if (daPagina.length > 1) {
       return { ok: false, status: 400, motivo: "precisa_slot", funil, idioma: funilOk.idioma, pagina };
+    } else {
+      const cadastradas = await listarLinhasDaPagina(funil, funilOk.idioma, pagina);
+      if (cadastradas.length && cadastradas.every((item) => !String(item.link || "").trim())) {
+        return {
+          ok: false,
+          status: 409,
+          motivo: "checkout_vazio",
+          funil,
+          idioma: funilOk.idioma,
+          pagina,
+        };
+      }
     }
   } else {
     linha = await linkDoCheckout(funil, funilOk.idioma, "front");
@@ -297,7 +309,7 @@ export async function resolverCheckoutsDaPagina(pedido: PedidoCheckout): Promise
     };
   }
 
-  const linhas = await listarCheckoutsDaPagina(funil, funilOk.idioma, pagina);
+  const linhas = await listarLinhasDaPagina(funil, funilOk.idioma, pagina);
   if (!linhas.length) {
     return {
       ok: false,
@@ -321,6 +333,18 @@ export async function resolverCheckoutsDaPagina(pedido: PedidoCheckout): Promise
         query: pedido.query,
       }),
     );
+  }
+
+  if (checkouts.every((item) => item.motivo === "checkout_vazio")) {
+    return {
+      ok: false,
+      status: 409,
+      motivo: "checkout_vazio",
+      funil,
+      idioma: funilOk.idioma,
+      pagina,
+      checkouts,
+    };
   }
 
   return {

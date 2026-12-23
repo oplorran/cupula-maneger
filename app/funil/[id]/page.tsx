@@ -51,6 +51,8 @@ export default async function FunilPage({ params }: { params: Promise<{ id: stri
     `SELECT idioma, produto, pagina, link FROM checkout_links WHERE funil = $1 ORDER BY idioma, pagina, produto`,
     [funilId],
   );
+  const publicados = checkouts.filter((c) => String(c.link || "").trim()).length;
+  const vazios = checkouts.length - publicados;
 
   const rotas = [
     { verbo: "GET", rota: `/api/checkout/pagina?funil=${f.id}&idioma=..&pagina=..&aff=..`, o: "todos os checkouts daquela página" },
@@ -148,7 +150,10 @@ export default async function FunilPage({ params }: { params: Promise<{ id: stri
         <Card className="mb-4">
           <CardHeader>
             <CardTitle>Checkouts cadastrados</CardTitle>
-            <p className="m-0 text-sm text-muted-foreground">{checkouts.length} produto(s) com link publicado.</p>
+            <p className="m-0 text-sm text-muted-foreground">
+              {publicados} produto(s) com link publicado.
+              {vazios > 0 ? ` ${vazios} com checkout vazio.` : ""}
+            </p>
           </CardHeader>
           {checkouts.length === 0 ? (
             <CardContent>
@@ -172,7 +177,13 @@ export default async function FunilPage({ params }: { params: Promise<{ id: stri
                       <Td>{c.pagina || "-"}</Td>
                       <Td>{c.produto}</Td>
                       <Td className="break-all">
-                        <Mono>{c.link || "-"}</Mono>
+                        {String(c.link || "").trim() ? (
+                          <Mono>{c.link}</Mono>
+                        ) : (
+                          <StatusBadge estado="aviso" detalhe="Este slot não tem URL de checkout. A página não abre pagamento.">
+                            Checkout vazio
+                          </StatusBadge>
+                        )}
                       </Td>
                     </Tr>
                   ))}

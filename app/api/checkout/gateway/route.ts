@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
  *  - funil inexistente/inativo → 404 `funil_indisponivel`;
  *  - idioma fora dos publicados pelo funil → 404 `idioma_indisponivel`;
  *  - afiliado sem liberação para o funil → 403 `funil_nao_liberado`;
- *  - afiliado sem código próprio no slot → 409 `codigo_do_slot`.
+ *  - afiliado sem código próprio no slot → 409 `codigo_do_slot`;
+ *  - slot cadastrado sem link → 409 `checkout_vazio`.
  */
 export async function GET(req: Request) {
   await garantirSchema().catch(() => {});

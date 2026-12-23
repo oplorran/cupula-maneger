@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
  *
  * O front do Insta, por exemplo, tem dois botões: a página busca `cta.html` e
  * recebe os dois links. O upsell busca `upsell/up1` e recebe o dele.
+ * Página só com slot cadastrado sem link → 409 `checkout_vazio`.
+ * Página mista continua 200; o item vazio sai `ok: false` sem URL.
  */
 export async function GET(req: Request) {
   await garantirSchema().catch(() => {});
