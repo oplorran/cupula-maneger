@@ -392,7 +392,16 @@ export function AfiliadoProdutos({
                 onClick={async () => {
                   if (!dominioAlvo.dominio) return;
                   const d = await chamarDominio({ host: dominioAlvo.dominio.host, verificar: true });
-                  if (d) setMsg(d.ativo ? "Domínio ativo." : "Ainda pendente. Confira os nameservers no registrador.");
+                  if (d) {
+                    setMsg(d.ativo ? "Domínio ativo." : "Ainda pendente. A troca de nameservers pode levar algumas horas.");
+                    setDominioAlvo({
+                      ...dominioAlvo,
+                      dominio: {
+                        ...dominioAlvo.dominio,
+                        status: d.ativo ? "ativo" : "pendente",
+                      },
+                    });
+                  }
                 }}
               >
                 Verificar
@@ -450,7 +459,7 @@ export function AfiliadoProdutos({
                     </div>
                   ))
                 ) : (
-                  <p className="m-0 text-sm text-muted-foreground">A Cúpula ainda não devolveu nameservers. Clique em Verificar.</p>
+                  <p className="m-0 text-sm text-muted-foreground">A Cúpula ainda não devolveu nameservers. Abra esta página de novo em instantes ou use Verificar.</p>
                 )}
               </div>
             ) : (
@@ -493,7 +502,7 @@ export function AfiliadoProdutos({
         aberto={Boolean(dnsAlvo)}
         onAbertoChange={(aberto) => { if (!aberto) setDnsAlvo(null); }}
         titulo="Aponte o domínio no registrador"
-        descricao="Cole estes nameservers no painel onde o domínio foi comprado. Depois volte e clique em Verificar."
+        descricao="Cole estes nameservers no painel onde o domínio foi comprado. Ao abrir Produtos ou Domínios, o painel confere o status sozinho."
         acoes={<Button variante="primary" onClick={() => setDnsAlvo(null)}>Entendi</Button>}
       >
         {dnsAlvo && (
@@ -512,7 +521,7 @@ export function AfiliadoProdutos({
                 </div>
               ))
             ) : (
-              <Alert tom="aviso">A Cúpula ainda não devolveu nameservers. Use Verificar na lista de domínios.</Alert>
+              <Alert tom="aviso">A Cúpula ainda não devolveu nameservers. Abra Domínios de novo em instantes ou use Verificar.</Alert>
             )}
           </div>
         )}

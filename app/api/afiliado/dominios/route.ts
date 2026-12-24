@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { afiliadoPodeFunil } from "@/lib/afiliado-funis";
 import { sessaoAfiliado } from "@/lib/auth";
 import { cifrar, decifrar } from "@/lib/cripto";
-import { cadastrarUrlCupula, removerDominioCupula, removerUrlCupula, publicarDominioProprio, verificarDominioCupula } from "@/lib/cupula-mcp";
+import { cadastrarUrlCupula, removerDominioCupula, removerUrlCupula, publicarDominioProprio } from "@/lib/cupula-mcp";
+import { sincronizarDominioDoAfiliado } from "@/lib/dominio-status";
 import { sql } from "@/lib/db";
 import { normalizarHost } from "@/lib/pixel-resolver";
 import { garantirSchema } from "@/lib/schema";
@@ -85,13 +86,14 @@ export async function POST(req: Request) {
       );
       const slugSite = String(site[0]?.site_cupula || row[0].funil || "").trim();
       if (slugSite) await cadastrarUrlCupula(slugSite, `https://${host}/`).catch(() => {});
-      const chk = await verificarDominioCupula(row[0].cupula_id || "", host);
-      const ns = chk.nameservers.length ? chk.nameservers.join("\n") : row[0].nameservers || "";
-      await sql(
-        `UPDATE afiliado_dominios SET status = $2, dns = $3, nameservers = $4, atualizado_em = now()
-          WHERE host = $1 AND afiliado_id = $5`,
-        [host, chk.ativo ? "ativo" : "pendente", chk.status || (chk.ativo ? "active" : "pending"), ns, af.id],
-      );
+      let chk;
+      try {
+        chk = await sincronizarDominioDoAfiliado(af.id, host);
+      } catch (erro) {
+        console.error("[afiliado-dominios] verificar", erro instanceof Error ? erro.message : erro);
+        return NextResponse.json({ ok: false, motivo: "cupula" }, { status: 502 });
+      }
+      if (!chk) return NextResponse.json({ ok: false, motivo: "vazio" }, { status: 404 });
       return NextResponse.json({ ok: true, ativo: chk.ativo, dominios: await listarDoAfiliado(af.id) });
     }
 

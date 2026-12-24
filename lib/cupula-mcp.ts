@@ -1,3 +1,5 @@
+import { dominioAtivoNaCupula } from "@/lib/dominio-status-regra";
+
 /**
  * Integracao com o painel da Cupula (MCP) para atribuicao de dominio.
  * Contrato identico ao usado pelos funis/sistema anterior:
@@ -148,13 +150,13 @@ export async function verificarDominioCupula(id: string, host = "") {
   else if (host) {
     const ja = await acharDominioCupula(host);
     if (ja?.id) args.id = ja.id;
-    else args.slug = slugDoSite();
+    else throw new Error("cupula_dominio");
   } else args.slug = slugDoSite();
   const r = await chamarCupula("verificar_dominio", args);
   const o = r && typeof r === "object" ? (r as Record<string, unknown>) : {};
   const status = String(o.status || o.dns || "").toLowerCase();
   const nameservers = Array.isArray(o.nameservers) ? o.nameservers.map((n) => String(n || "").trim()).filter(Boolean) : [];
-  return { status, nameservers, ativo: status === "active" || status === "ativo" };
+  return { status, nameservers, ativo: dominioAtivoNaCupula(status) };
 }
 
 export async function cadastrarUrlCupula(slug: string, url: string) {

@@ -4,6 +4,7 @@ import { sessaoAfiliado } from "@/lib/auth";
 import { funisDoAfiliado } from "@/lib/afiliado-funis";
 import { decifrar } from "@/lib/cripto";
 import { sql } from "@/lib/db";
+import { sincronizarPendentesDoAfiliado } from "@/lib/dominio-status";
 import { garantirSchema } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,11 @@ export default async function AfiliadoDominiosPage() {
   const s = await sessaoAfiliado();
   if (!s) return null;
   await garantirSchema();
+  try {
+    await sincronizarPendentesDoAfiliado(s.afiliadoId);
+  } catch {
+    /* a lista abre com o último status gravado */
+  }
 
   const funis = await funisDoAfiliado(s.afiliadoId);
   const rows = await sql<{

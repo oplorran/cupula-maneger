@@ -62,6 +62,7 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
         funil_nao_liberado: "Esse funil não está liberado para você.",
         em_uso: "Este domínio já está cadastrado.",
         cupula: "O painel da Cúpula não respondeu. Tente de novo.",
+        vazio: "Domínio não encontrado.",
         pixel: "Pixel deve ter de 10 a 20 dígitos.",
         token: "Informe o token da Meta (CAPI) deste domínio.",
         banco: "Falha no banco.",
@@ -96,7 +97,7 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
                 tiktokId: f.get("tiktokId"),
                 tiktokToken: f.get("tiktokToken"),
               },
-              "Domínio cadastrado. Aponte os nameservers abaixo no registrador e depois clique em Verificar.",
+              "Domínio cadastrado. Aponte os nameservers no registrador. Ao abrir esta página, o painel confere o status sozinho.",
             );
             if (ok) form.reset();
           }}
@@ -182,7 +183,28 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
                     <Button
                       tamanho="sm"
                       variante="secondary"
-                      onClick={() => chamar({ host: d.host, verificar: true }, d.status === "ativo" ? "Domínio ativo." : "Ainda pendente. Confira os nameservers no registrador.")}
+                      onClick={async () => {
+                        setErro("");
+                        setMsg("");
+                        let r: Response;
+                        try {
+                          r = await fetch("/api/afiliado/dominios", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ host: d.host, verificar: true }),
+                          });
+                        } catch {
+                          setErro("Sem conexão com o servidor. Verifique a rede e tente de novo.");
+                          return;
+                        }
+                        const resp = await r.json().catch(() => ({}));
+                        if (!r.ok || resp.ok === false) {
+                          setErro(resp.motivo === "cupula" ? "O painel da Cúpula não respondeu. Tente de novo." : "Não foi possível conferir o domínio agora.");
+                          return;
+                        }
+                        setMsg(resp.ativo ? "Domínio ativo." : "Ainda pendente. A troca de nameservers pode levar algumas horas.");
+                        router.refresh();
+                      }}
                     >
                       Verificar
                     </Button>
