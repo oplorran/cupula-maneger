@@ -19,7 +19,20 @@ export type ProdutoDoLink = {
   slot: string;
   link: string;
   plataforma: string;
+  funil?: string;
 };
+
+/** Entrada divulgável: raiz do idioma, ou a VSL da PV11 no Cash Club. */
+export function linkDeEntrada(baseUrl: string, idioma: string, codigo: string, funil = ""): string {
+  const raiz = String(baseUrl || "").replace(/\/+$/, "");
+  if (!raiz) return "";
+  const idiomaSeguro = String(idioma || "en").trim().toLowerCase();
+  const aff = encodeURIComponent(String(codigo || ""));
+  if (String(funil || "").trim().toLowerCase() === "cashclub") {
+    return `${raiz}/${idiomaSeguro}/cta.html?aff=${aff}`;
+  }
+  return `${raiz}/${idiomaSeguro}/?aff=${aff}`;
+}
 
 export function linkDoProduto(baseUrlFunil: string, produto: ProdutoDoLink, codigo: string): string {
   const cod = String(codigo || "").trim();
@@ -37,7 +50,13 @@ export function linkDoProduto(baseUrlFunil: string, produto: ProdutoDoLink, codi
   const raiz = String(baseUrlFunil || "").replace(/\/+$/, "");
   if (!raiz) return "";
   const slot = String(produto.slot || "").toLowerCase();
-  const caminho = SLOTS_DE_ENTRADA.has(slot)
+  const funil = String(produto.funil || "").trim().toLowerCase();
+  const vslCashClub = funil === "cashclub" && (slot === "frontpv11" || slot === "frontpv11vsl");
+  const caminho = vslCashClub
+    ? slot === "frontpv11vsl"
+      ? `${raiz}/${produto.idioma}/pv11/vsl/`
+      : `${raiz}/${produto.idioma}/cta.html`
+    : SLOTS_DE_ENTRADA.has(slot)
     ? `${raiz}/${produto.idioma}/`
     : /^up[1-9]$/.test(slot)
       ? `${raiz}/${produto.idioma}/upsell/${slot}/`

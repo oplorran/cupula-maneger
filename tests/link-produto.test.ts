@@ -70,3 +70,21 @@ test("link Paggins inválido não derruba a geração", () => {
     "nao-e-url",
   );
 });
+
+test("cash club frontpv11 abre a VSL, não o quiz", () => {
+  const l = linkDoProduto(
+    "https://cashlot.pro",
+    { idioma: "en", slot: "frontpv11", link: "", plataforma: "perfectpay", funil: "cashclub" },
+    "PPA269KQ",
+  );
+  assert.equal(l, "https://cashlot.pro/en/cta.html?ref=PPA269KQ&src=PPA269KQ");
+});
+
+test("cash club front do quiz continua na raiz do idioma", () => {
+  const l = linkDoProduto(
+    "https://cashlot.pro",
+    { idioma: "en", slot: "front", link: "", plataforma: "perfectpay", funil: "cashclub" },
+    "PPA269KQ",
+  );
+  assert.equal(l, "https://cashlot.pro/en/?ref=PPA269KQ&src=PPA269KQ");
+});

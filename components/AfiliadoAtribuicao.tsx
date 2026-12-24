@@ -234,7 +234,7 @@ export function AfiliadoAtribuicao({
                                 return mesmoIdioma(p.idioma, idiomaAtivo);
                               }).map((p) => {
                                 const checkoutVazio = !String(p.link || "").trim();
-                                const link = checkoutVazio ? "" : linkDe(f.base_url, p, valor(f.id, p));
+                                const link = checkoutVazio ? "" : linkDe(f.base_url, { ...p, funil: f.id }, valor(f.id, p));
                                 return (
                                   <Tr key={chave(f.id, p)}>
                                     <Td>{rotuloIdioma(p.idioma)}</Td>

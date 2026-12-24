@@ -117,16 +117,4 @@ export async function liberarFunil(afiliadoId: number, funil: string, liberado: 
   return true;
 }
 
-/**
- * Link de entrada que o afiliado divulga: site do funil + idioma + código.
- *
- * É a URL da landing, não a do gateway. O gateway por slot serve para testar e
- * para o upsell; o anúncio precisa cair na página, e o funil guarda o `aff` na
- * sessão para resolver cada checkout depois.
- */
-export function linkDeEntrada(baseUrl: string, idioma: string, codigo: string): string {
-  const raiz = String(baseUrl || "").replace(/\/+$/, "");
-  if (!raiz) return "";
-  const idiomaSeguro = String(idioma || "en").trim().toLowerCase();
-  return `${raiz}/${idiomaSeguro}/?aff=${encodeURIComponent(String(codigo || ""))}`;
-}
+export { linkDeEntrada } from "./link-produto";

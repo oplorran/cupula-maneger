@@ -76,7 +76,7 @@ export async function produtosDoAfiliado(
     const hostAtivo = dominioFunil?.status === "ativo" ? dominioFunil.host : "";
     for (const idioma of idiomas) {
       const pixel = await pixelDoCard(afiliadoId, funil.id, idioma);
-      const entradaPadrao = linkDeEntrada(funil.base_url, idioma, codigoDivulgacao);
+      const entradaPadrao = linkDeEntrada(funil.base_url, idioma, codigoDivulgacao, funil.id);
       const entrada = hostAtivo ? entradaNoHost(entradaPadrao, hostAtivo) : entradaPadrao;
       cards.push({
         funil: funil.id,

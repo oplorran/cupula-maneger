@@ -54,8 +54,8 @@ export async function checkoutsDoAfiliado(
         plataforma,
         parametro: c.parametro,
         codigo,
-        link: linkDoProduto(funil?.base_url || "", { idioma: c.idioma, slot: c.produto, plataforma, link: c.link }, codigo),
-        entrada: funil ? linkDeEntrada(funil.base_url, c.idioma, codigoDivulgacao) : "",
+        link: linkDoProduto(funil?.base_url || "", { idioma: c.idioma, slot: c.produto, plataforma, link: c.link, funil: c.funil }, codigo),
+        entrada: funil ? linkDeEntrada(funil.base_url, c.idioma, codigoDivulgacao, funil.id) : "",
       };
     });
 
