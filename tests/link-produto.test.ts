@@ -25,6 +25,11 @@ test("upsell mantém o slot no caminho", () => {
   assert.equal(l, "https://funil.exemplo/en/upsell/up2/?ref=PPA999&src=PPA999");
 });
 
+test("credits cuN aponta para a página pública upsell/upN", () => {
+  const l = linkDoProduto("https://funil.exemplo", { idioma: "pt", slot: "cu3", link: "", plataforma: "perfectpay" }, "PPA111");
+  assert.equal(l, "https://funil.exemplo/pt/upsell/up3/?ref=PPA111&src=PPA111");
+});
+
 test("barras sobrando na base não duplicam caminho", () => {
   const l = linkDoProduto("https://funil.exemplo///", { idioma: "en", slot: "front", link: "", plataforma: "perfectpay" }, "PPA1");
   assert.equal(l, "https://funil.exemplo/en/?ref=PPA1&src=PPA1");

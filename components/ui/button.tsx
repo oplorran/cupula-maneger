@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  *
  * Dois invariantes que não podem regredir:
  * 1. `carregando` e `disabled` NÃO usam `opacity`: trocam fundo, borda e cor por
- *    token. Opacidade global derrubava o branco sobre o teal para ~1,7:1.
+ *    token. Opacidade global derrubava o contraste do texto sobre o fundo.
  * 2. `carregando` também aplica `disabled` de verdade, senão o formulário aceita
  *    um segundo envio enquanto o primeiro está em curso.
  *
@@ -37,6 +37,7 @@ const variantes = cva(
         secondary: "border-border bg-background text-foreground hover:bg-muted",
         ghost: "bg-transparent text-foreground hover:bg-muted",
         destructive: "bg-destructive/10 text-destructive hover:bg-destructive/20",
+        selected: "border-selected bg-selected text-selected-foreground hover:bg-selected",
       },
       tamanho: {
         xs: "h-[var(--btn-height-xs)] px-2 text-xs",
@@ -76,9 +77,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       aria-busy={carregando || undefined}
       className={cn(
         variantes({ variante, tamanho, larguraTotal }),
+        // escolha persistente: azul de seleção, distinto do CTA primário
+        "aria-pressed:border-selected aria-pressed:bg-selected aria-pressed:text-selected-foreground aria-pressed:hover:bg-selected",
         travado &&
-          // par explícito de desativado; sem `opacity`
-          "cursor-not-allowed border-border bg-disabled text-muted-foreground shadow-none hover:border-border hover:bg-disabled",
+          // par explícito de desativado; sem `opacity`. Vence também a tinta de seleção.
+          "cursor-not-allowed border-border bg-disabled text-muted-foreground shadow-none hover:border-border hover:bg-disabled aria-pressed:border-border aria-pressed:bg-disabled aria-pressed:text-muted-foreground",
         carregando && "cursor-progress",
         // spinner: currentColor acompanha o par de cor, então nunca "some"
         carregando &&

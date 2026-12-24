@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { MarcaCupula } from "@/components/MarcaCupula";
 import { Alert, Button, FormField, Input } from "@/components/ui";
 
 export function LoginForm({ papel }: { papel: "admin" | "afiliado" }) {
@@ -57,7 +58,9 @@ export function LoginForm({ papel }: { papel: "admin" | "afiliado" }) {
   return (
     <div className="login-box">
       <form className="login-card" onSubmit={enviar} aria-busy={enviando}>
-        <h1>Cúpula Manager</h1>
+        <h1>
+          <MarcaCupula variante="login" subtitulo="Manager" />
+        </h1>
         <p className="sub">{papel === "admin" ? "Acesso administrativo" : "Painel do afiliado"}</p>
         <FormField label="E-mail" htmlFor="login-email" obrigatorio>
           <Input

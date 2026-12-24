@@ -109,14 +109,14 @@ export interface MetricCardProps {
   icone?: React.ReactNode;
   variacao?: string;
   tendencia?: "alta" | "baixa" | "neutro";
-  /** Indicador visual à direita: sparkline, mini donut, etc. */
+  /** Indicador visual abaixo do número: sparkline, mini donut, etc. */
   indicador?: React.ReactNode;
   className?: string;
 }
 
 const ICONE_TOM = {
-  padrao: "bg-primary/10 text-primary dark:bg-primary/20",
-  destaque: "bg-primary/15 text-primary dark:bg-primary/25 dark:text-[var(--tc-teal-400)]",
+  padrao: "bg-muted text-muted-foreground",
+  destaque: "bg-primary-soft text-foreground",
   alerta: "bg-warning/10 text-warning dark:bg-warning/20",
 };
 
@@ -141,35 +141,33 @@ export function MetricCard({
     <div
       data-slot="metric-card"
       className={cn(
-        "flex gap-4 rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10",
+        "flex min-w-0 flex-col gap-4 overflow-hidden rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10",
         "dark:shadow-md dark:shadow-black/20 dark:ring-white/[0.06]",
         className,
       )}
     >
-      <div className="flex flex-1 flex-col gap-4">
-        <div className="flex items-center gap-3">
-          {icone ? (
-            <span
-              aria-hidden
-              className={cn("grid size-10 shrink-0 place-items-center rounded-lg [&_svg]:size-5", ICONE_TOM[tom])}
-            >
-              {icone}
-            </span>
-          ) : null}
-          <span className="text-3xl leading-none font-bold tracking-[-0.02em] tabular-nums">{valor}</span>
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-sm font-semibold">{rotulo}</span>
-          <span className="text-sm text-muted-foreground">
-            {variacao ? <span className={cn("font-medium", VARIACAO_TOM[tendencia])}>{variacao}</span> : null}
-            {variacao && detalhe ? " " : null}
-            {detalhe}
+      <div className="grid min-w-0 gap-3">
+        {icone ? (
+          <span
+            aria-hidden
+            className={cn("grid size-10 shrink-0 place-items-center rounded-lg [&_svg]:size-5", ICONE_TOM[tom])}
+          >
+            {icone}
           </span>
-        </div>
+        ) : null}
+        <span className="min-w-0 text-2xl leading-none font-bold tracking-[-0.02em] tabular-nums">{valor}</span>
       </div>
       {indicador ? (
-        <div className="flex shrink-0 items-center">{indicador}</div>
+        <div className="min-w-0 w-full overflow-hidden">{indicador}</div>
       ) : null}
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="text-sm font-semibold">{rotulo}</span>
+        <span className="text-sm text-muted-foreground">
+          {variacao ? <span className={cn("font-medium", VARIACAO_TOM[tendencia])}>{variacao}</span> : null}
+          {variacao && detalhe ? " " : null}
+          {detalhe}
+        </span>
+      </div>
     </div>
   );
 }

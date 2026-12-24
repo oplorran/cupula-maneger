@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   BarChart3,
   BookOpen,
@@ -10,29 +11,23 @@ import {
   GitBranch,
   Globe,
   LayoutDashboard,
+  Menu,
+  Medal,
   Radio,
   Tags,
+  Trophy,
+  UserCog,
   Users,
 } from "lucide-react";
 
 import { AlternarTema } from "@/components/AlternarTema";
+import { MarcaCupula } from "@/components/MarcaCupula";
+import { MenuNavegacao } from "@/components/MenuNavegacao";
+import { NavegacaoPainel, type GrupoNavegacao } from "@/components/NavegacaoPainel";
 import { MenuUsuario } from "@/components/ui/menu-usuario";
 import { useUltimoDegrau } from "@/components/ui/trilha-contexto";
 
-export interface ItemNavegacao {
-  href: string;
-  label: string;
-  /** item raiz: só marca quando o caminho é exatamente ele */
-  exato?: boolean;
-  /** ícone decorativo; o rótulo já nomeia o item */
-  icone: React.ReactNode;
-}
-
-/** grupo de menu; a referência separa a navegação em blocos rotulados */
-export interface GrupoNavegacao {
-  rotulo: string;
-  itens: ItemNavegacao[];
-}
+export type { GrupoNavegacao, ItemNavegacao } from "@/components/NavegacaoPainel";
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -99,6 +94,21 @@ export function AppShell({
   const caminho = normalizar(usePathname() || "");
   const ultimoDegrau = useUltimoDegrau();
   const router = useRouter();
+  const [menuAberto, setMenuAberto] = useState(false);
+
+  useEffect(() => {
+    const fechar = () => setMenuAberto(false);
+    const mq = window.matchMedia("(max-width: 900px)");
+    const aoMudar = () => {
+      if (!mq.matches) setMenuAberto(false);
+    };
+    window.addEventListener("popstate", fechar);
+    mq.addEventListener("change", aoMudar);
+    return () => {
+      window.removeEventListener("popstate", fechar);
+      mq.removeEventListener("change", aoMudar);
+    };
+  }, []);
 
   async function sair() {
     await fetch(rotaLogout, { method: "POST" });
@@ -116,60 +126,59 @@ export function AppShell({
 
       <aside className="sidebar" aria-label="Barra lateral">
         <div className="marca">
-          Cúpula
-          <small>Manager · {modulo}</small>
+          <MarcaCupula variante="painel" subtitulo={`Manager · ${modulo}`} />
         </div>
 
-        <nav aria-label={rotuloMenu} className="nav-menu">
-          {grupos.map((g) => (
-            <div className="nav-grupo" key={g.rotulo}>
-              <p className="nav-grupo-rotulo">{g.rotulo}</p>
-              {g.itens.map((m) => {
-                const ativo = m.exato ? caminho === m.href : caminho === m.href || caminho.startsWith(`${m.href}/`);
-                return (
-                  <Link
-                    key={m.href}
-                    href={m.href}
-                    className={ativo ? "menu-item ativo" : "menu-item"}
-                    // estado do item ativo não depende só de cor
-                    aria-current={ativo ? "page" : undefined}
-                  >
-                    <span aria-hidden className="menu-icone">
-                      {m.icone}
-                    </span>
-                    <span className="menu-rotulo">{m.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
+        <NavegacaoPainel grupos={grupos} caminho={caminho} rotuloMenu={rotuloMenu} />
       </aside>
 
+      <MenuNavegacao
+        aberto={menuAberto}
+        onAbertoChange={setMenuAberto}
+        grupos={grupos}
+        caminho={caminho}
+        modulo={modulo}
+        rotuloMenu={rotuloMenu}
+      />
+
       <div className="coluna">
+        <span className="marca-pontilhada" aria-hidden="true" />
         <header className="topo">
           <div className="topo-linha">
-            <nav className="topo-trilha" aria-label="Trilha de navegação">
-              <ol>
-                {comUltimoDegrau(trilha, ultimoDegrau).map((t, i, arr) => {
-                  const ultimo = i === arr.length - 1;
-                  return (
-                    <li key={`${t.rotulo}-${i}`}>
-                      {ultimo || !t.href ? (
-                        <span aria-current={ultimo ? "page" : undefined}>{t.rotulo}</span>
-                      ) : (
-                        <Link href={t.href}>{t.rotulo}</Link>
-                      )}
-                      {ultimo ? null : (
-                        <span aria-hidden className="topo-separador">
-                          <ChevronRight />
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </nav>
+            <div className="topo-inicio">
+              <button
+                type="button"
+                className="menu-abrir"
+                aria-label={`Abrir ${rotuloMenu.toLowerCase()}`}
+                aria-expanded={menuAberto}
+                aria-controls={menuAberto ? "menu-gaveta" : undefined}
+                aria-haspopup="dialog"
+                onClick={() => setMenuAberto(true)}
+              >
+                <Menu aria-hidden />
+              </button>
+              <nav className="topo-trilha" aria-label="Trilha de navegação">
+                <ol>
+                  {comUltimoDegrau(trilha, ultimoDegrau).map((t, i, arr) => {
+                    const ultimo = i === arr.length - 1;
+                    return (
+                      <li key={`${t.rotulo}-${i}`}>
+                        {ultimo || !t.href ? (
+                          <span aria-current={ultimo ? "page" : undefined}>{t.rotulo}</span>
+                        ) : (
+                          <Link href={t.href}>{t.rotulo}</Link>
+                        )}
+                        {ultimo ? null : (
+                          <span aria-hidden className="topo-separador">
+                            <ChevronRight />
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </nav>
+            </div>
 
             <div className="topo-acoes">
               <AlternarTema />
@@ -192,7 +201,10 @@ export const ICONES = {
   visaoGeral: <LayoutDashboard />,
   funis: <GitBranch />,
   afiliados: <Users />,
+  administradores: <UserCog />,
   vendas: <BarChart3 />,
+  corrida: <Trophy />,
+  conquistas: <Medal />,
   eventos: <Radio />,
   dominios: <Globe />,
   pixels: <Tags />,

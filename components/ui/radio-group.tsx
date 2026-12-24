@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
  * Grupo de rádio sobre o primitivo do Base UI, que já entrega `radiogroup`,
  * roving tabindex, setas e `aria-checked`.
  *
- * A opção não tem cor de "selecionado" persistente: o marcador é o ponto, que
- * sobrevive a daltonismo e a tema.
+ * O marcador é o ponto, que sobrevive a daltonismo e a tema. A borda e o ponto
+ * da opção marcada usam a tinta de seleção.
  */
 export interface RadioOpcao {
   valor: string;
@@ -65,12 +65,12 @@ export function RadioGroup({
               aria-labelledby={idRotulo}
               className={cn(
                 "relative mt-0.5 grid size-[16px] shrink-0 place-items-center rounded-full border border-field-border bg-input",
-                "data-[checked]:border-primary",
+                "data-[checked]:border-selected",
                 "focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
                 "disabled:cursor-not-allowed disabled:bg-muted",
               )}
             >
-              <RadioBase.Indicator className="block size-[8px] rounded-full bg-primary" />
+              <RadioBase.Indicator className="block size-[8px] rounded-full bg-selected" />
             </RadioBase.Root>
             <div className="min-w-0">
               <span

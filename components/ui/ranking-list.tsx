@@ -37,7 +37,7 @@ export function RankingList({ itens, className }: RankingListProps) {
             className={cn(
               "grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums",
               i === 0
-                ? "bg-primary/15 text-primary"
+                ? "bg-primary-soft text-foreground"
                 : "bg-muted text-muted-foreground",
             )}
             aria-label={`${i + 1}º lugar`}
@@ -53,7 +53,7 @@ export function RankingList({ itens, className }: RankingListProps) {
           {/* barra + valor */}
           <div className="grid w-28 shrink-0 justify-items-end gap-1.5">
             <span className="text-sm font-medium tabular-nums">{item.valor}</span>
-            <Progress valor={item.proporcao} />
+            <Progress valor={item.proporcao} tom="marca" className="[&>div]:bg-chart-1" />
           </div>
         </li>
       ))}

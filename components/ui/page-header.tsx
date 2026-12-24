@@ -16,7 +16,7 @@ export interface PageHeaderProps {
 
 export function PageHeader({ titulo, descricao, acao, meta, className }: PageHeaderProps) {
   return (
-    <header data-slot="page-header" className={cn("mb-8 flex flex-wrap items-start justify-between gap-4", className)}>
+    <header data-slot="page-header" className={cn("mb-4 flex flex-wrap items-start justify-between gap-4", className)}>
       <div className="min-w-0">
         <h1 className="text-3xl leading-tight font-bold tracking-[-0.02em]">{titulo}</h1>
         {descricao ? <p className="mt-1.5 text-sm text-muted-foreground">{descricao}</p> : null}

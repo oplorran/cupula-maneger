@@ -41,7 +41,9 @@ export function linkDoProduto(baseUrlFunil: string, produto: ProdutoDoLink, codi
     ? `${raiz}/${produto.idioma}/`
     : /^up[1-9]$/.test(slot)
       ? `${raiz}/${produto.idioma}/upsell/${slot}/`
-      : `${raiz}/${produto.idioma}/`;
+      : /^cu[1-9]$/.test(slot)
+        ? `${raiz}/${produto.idioma}/upsell/up${slot.slice(2)}/`
+        : `${raiz}/${produto.idioma}/`;
   const parametro = cod ? `?ref=${encodeURIComponent(cod)}&src=${encodeURIComponent(cod)}` : "";
   return `${caminho}${parametro}`;
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { ShoppingCart, DollarSign, Clock, TrendingUp, AlertTriangle } from "lucide-react";
-import { Alert, Card, CardContent, CardDescription, CardHeader, CardTitle, DonutGauge, MetricCard, StatusBadge } from "@/components/ui";
+import { ShoppingCart, DollarSign, Clock, Percent, AlertTriangle } from "lucide-react";
+import { ButtonLink, GraficoReceita, MetricCard } from "@/components/ui";
 import type { Desempenho as Dados } from "@/lib/afiliado-desempenho";
 
 function dinheiro(valor: number, moeda: string): string {
@@ -12,77 +12,103 @@ function dinheiro(valor: number, moeda: string): string {
   }
 }
 
-export function Desempenho({ dados }: { dados: Dados }) {
-  const total = dados.vendas + dados.pendentes;
-  const taxa = total > 0 ? Math.round((dados.vendas / total) * 100) : 0;
+function textoVariacao(valor: number | null): string | undefined {
+  if (valor === null) return undefined;
+  return `${valor > 0 ? "+" : ""}${valor.toFixed(0)}%`;
+}
+
+function formatarDia(iso: string): string {
+  const d = new Date(iso + "T12:00:00");
+  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "");
+}
+
+export function Desempenho({
+  dados,
+  hrefVendas,
+  periodoRotulo,
+  umDia = false,
+}: {
+  dados: Dados;
+  hrefVendas: string;
+  periodoRotulo: string;
+  umDia?: boolean;
+}) {
+  if (!dados.temCodigo) {
+    return (
+      <div className="mb-4 flex flex-col items-center gap-3 rounded-xl bg-card px-6 py-10 text-center shadow-xs ring-1 ring-foreground/10">
+        <div className="grid size-12 place-items-center rounded-full bg-warning/10">
+          <AlertTriangle className="size-6 text-warning" />
+        </div>
+        <div className="max-w-md">
+          <p className="m-0 text-sm font-semibold">Nenhum código cadastrado</p>
+          <p className="m-0 mt-1 text-sm text-muted-foreground">
+            O produtor precisa liberar um funil e cadastrar o código de cada produto antes de os links
+            valerem — até lá o checkout recusa a venda.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <Card className="mb-4">
-      <CardHeader className="flex-row items-start justify-between gap-3">
-        <div className="grid gap-1">
-          <CardTitle>Seu resultado</CardTitle>
-          <CardDescription>Últimos 30 dias</CardDescription>
+    <div className="mb-4 grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="m-0 text-sm text-muted-foreground">Resultado de {periodoRotulo}</p>
+        <ButtonLink variante="secondary" href={hrefVendas}>
+          Ver vendas
+        </ButtonLink>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          rotulo="Comissão"
+          valor={dinheiro(dados.comissao, dados.moeda)}
+          icone={<DollarSign />}
+          tom="destaque"
+          variacao={textoVariacao(dados.variacaoComissao)}
+          tendencia={dados.variacaoComissao === null ? "neutro" : dados.variacaoComissao >= 0 ? "alta" : "baixa"}
+          detalhe="vs período anterior"
+        />
+        <MetricCard
+          rotulo="Vendas aprovadas"
+          valor={dados.vendas}
+          icone={<ShoppingCart />}
+          variacao={textoVariacao(dados.variacaoVendas)}
+          tendencia={dados.variacaoVendas === null ? "neutro" : dados.variacaoVendas >= 0 ? "alta" : "baixa"}
+          detalhe="vs período anterior"
+        />
+        <MetricCard
+          rotulo="Pendentes"
+          valor={dados.pendentes}
+          icone={<Clock />}
+          tom={dados.pendentes > 0 ? "alerta" : "padrao"}
+          detalhe="Aguardando pagamento"
+        />
+        <MetricCard
+          rotulo="Ticket médio"
+          valor={dinheiro(dados.ticket, dados.moeda)}
+          icone={<Percent />}
+          detalhe={`Total vendido: ${dinheiro(dados.receita, dados.moeda)}`}
+        />
+      </div>
+      {umDia ? (
+        <p className="m-0 text-sm text-muted-foreground">
+          Comissão do dia: {dinheiro(dados.comissao, dados.moeda)}. A série diária aparece quando o período tem mais de um dia.
+        </p>
+      ) : (
+        <div className="rounded-xl bg-card p-6 shadow-xs ring-1 ring-foreground/10">
+          <p className="m-0 mb-3 text-sm font-semibold">Comissão por dia</p>
+          <GraficoReceita
+            dados={dados.serie.map((s) => ({ rotulo: formatarDia(s.dia), valor: s.comissao }))}
+            descricao={`Comissão por dia em ${periodoRotulo}`}
+          />
         </div>
-        {dados.temCodigo && dados.ultimos7 > 0 ? (
-          <StatusBadge estado="ok">{dados.ultimos7} nos últimos 7 dias</StatusBadge>
-        ) : null}
-      </CardHeader>
-      <CardContent>
-        {!dados.temCodigo ? (
-          <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <div className="grid size-12 place-items-center rounded-full bg-warning/10">
-              <AlertTriangle className="size-6 text-warning" />
-            </div>
-            <div className="max-w-md">
-              <p className="m-0 text-sm font-semibold">Nenhum código cadastrado</p>
-              <p className="m-0 mt-1 text-sm text-muted-foreground">
-                O produtor precisa liberar um funil e cadastrar o código de cada produto antes de os links
-                valerem — até lá o checkout recusa a venda.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <MetricCard
-              rotulo="Vendas aprovadas"
-              valor={dados.vendas}
-              icone={<ShoppingCart />}
-              tom={dados.vendas > 0 ? "destaque" : "padrao"}
-              detalhe={total > 0 ? `de ${total} cobranças` : "sem cobranças"}
-            />
-            <MetricCard
-              rotulo="Comissão"
-              valor={dinheiro(dados.comissao, dados.moeda)}
-              icone={<DollarSign />}
-              tom="destaque"
-              detalhe={`Total vendido: ${dinheiro(dados.receita, dados.moeda)}`}
-            />
-            <MetricCard
-              rotulo="Pendentes"
-              valor={dados.pendentes}
-              icone={<Clock />}
-              tom={dados.pendentes > 0 ? "alerta" : "padrao"}
-              detalhe="Boleto ou pix aguardando"
-            />
-            <MetricCard
-              rotulo="Aprovação"
-              valor={`${taxa}%`}
-              icone={<TrendingUp />}
-              detalhe={total > 0 ? `${dados.vendas} de ${total}` : "sem cobranças"}
-              indicador={total > 0 ? (
-                <DonutGauge valor={taxa} tamanho={56} espessura={6} tom={taxa >= 70 ? "ok" : taxa >= 40 ? "aviso" : "erro"} />
-              ) : undefined}
-            />
-          </div>
-        )}
-
-        {dados.temCodigo && total === 0 ? (
-          <p className="mt-4 mb-0 text-sm text-muted-foreground">
-            Nenhuma venda atribuída nos últimos 30 dias. Divulgue o link de um produto e confira o teste de
-            checkout antes de investir em tráfego.
-          </p>
-        ) : null}
-      </CardContent>
-    </Card>
+      )}
+      {dados.vendas + dados.pendentes === 0 ? (
+        <p className="m-0 text-sm text-muted-foreground">
+          Nenhuma venda atribuída neste período. Divulgue o link de um produto e confira o teste de
+          checkout antes de investir em tráfego.
+        </p>
+      ) : null}
+    </div>
   );
 }

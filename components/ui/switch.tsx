@@ -57,7 +57,7 @@ export function Switch({
         className={cn(
           "relative mt-0.5 inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-[var(--radius-pill)] border border-field-border bg-muted",
           "transition-colors",
-          "data-[checked]:border-primary data-[checked]:bg-primary",
+          "data-[checked]:border-selected data-[checked]:bg-selected",
           "focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
           "disabled:cursor-not-allowed disabled:opacity-60",
         )}
@@ -65,7 +65,7 @@ export function Switch({
         <SwitchBase.Thumb
           className={cn(
             "block size-[16px] translate-x-[2px] rounded-full bg-card shadow-[var(--shadow-1)] transition-transform",
-            "data-[checked]:translate-x-[18px] data-[checked]:bg-primary-foreground",
+            "data-[checked]:translate-x-[18px] data-[checked]:bg-selected-foreground",
           )}
         />
       </SwitchBase.Root>

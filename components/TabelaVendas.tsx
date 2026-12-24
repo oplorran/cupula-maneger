@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import {
+  Alert,
   BarraFiltros,
   CampoBusca,
   CampoSelect,
@@ -21,22 +22,26 @@ import {
   THead,
   Tr,
   usePaginacao,
+  type OpcaoFiltro,
 } from "@/components/ui";
+import { quandoEmSaoPaulo } from "@/lib/filtro-vendas";
 
 export interface Venda {
   pedido: string;
-  codigo: string | null;
+  codigo?: string | null;
   email: string | null;
   nome: string | null;
   produto: string | null;
+  product_code?: string | null;
   valor: string;
   comissao: string;
   moeda: string;
   status: string;
-  evento: string | null;
+  evento?: string | null;
   funil: string | null;
-  idioma: string | null;
+  idioma?: string | null;
   criado_em: string;
+  afiliado_nome?: string | null;
 }
 
 export type EventoCapi = {
@@ -85,81 +90,139 @@ function dinheiro(valor: number, moeda: string): string {
 /**
  * Tabela de vendas com filtro e paginação de cliente.
  *
- * A consulta já traz um teto (LIMIT) e a página vem inteira; filtrar e paginar
- * aqui evita uma ida ao banco por tecla e por clique. Os eventos CAPI — que já
- * vêm agrupados por pedido — acompanham a linha.
+ * A consulta inicial traz um teto. Data, produto, status, funil e busca
+ * reconsultam o histórico no servidor, senão o LIMIT esconderia venda antiga.
  */
 export function TabelaVendas({
   vendas,
   porPedido,
   funisCadastrados = [],
+  produtos = [],
+  modo = "admin",
+  de,
+  ate,
 }: {
   vendas: Venda[];
-  porPedido: Map<string, EventoCapi[]>;
+  porPedido?: Map<string, EventoCapi[]>;
   funisCadastrados?: string[];
+  produtos?: OpcaoFiltro[];
+  modo?: "admin" | "afiliado";
+  de: string;
+  ate: string;
 }) {
+  const afiliado = modo === "afiliado";
+  const rota = afiliado ? "/api/afiliado/vendas" : "/api/admin/vendas";
+  const eventosIniciais = porPedido || new Map<string, EventoCapi[]>();
+
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState("todos");
   const [funil, setFunil] = useState("todos");
+  const [produto, setProduto] = useState("todos");
   const [linhas, setLinhas] = useState(vendas);
-  const [eventosPorPedido, setEventosPorPedido] = useState(porPedido);
+  const [eventosPorPedido, setEventosPorPedido] = useState(eventosIniciais);
+  const [aviso, setAviso] = useState("");
+  const [carregando, setCarregando] = useState(false);
+  const [tetoAtingido, setTetoAtingido] = useState(false);
+
+  const temFiltro =
+    busca !== "" ||
+    status !== "todos" ||
+    (!afiliado && funil !== "todos") ||
+    produto !== "todos";
 
   useEffect(() => {
-    setLinhas(vendas);
-    setEventosPorPedido(porPedido);
-  }, [vendas, porPedido]);
+    if (!temFiltro) return;
 
-  useEffect(() => {
     const termo = busca.trim();
-    if (!termo && status === "todos" && funil === "todos") {
-      setLinhas(vendas);
-      setEventosPorPedido(porPedido);
-      return;
-    }
+    const espera = termo ? 250 : 0;
+    const ac = new AbortController();
     const t = window.setTimeout(async () => {
-      const u = new URL("/api/admin/vendas", window.location.origin);
+      setCarregando(true);
+      setAviso("");
+      const u = new URL(rota, window.location.origin);
       if (termo) u.searchParams.set("q", termo);
       if (status !== "todos") u.searchParams.set("status", status);
-      if (funil !== "todos") u.searchParams.set("funil", funil);
-      const r = await fetch(u);
-      const d = await r.json().catch(() => null);
-      if (!d?.ok || !Array.isArray(d.vendas)) return;
-      setLinhas(d.vendas);
-      const mapa = new Map<string, EventoCapi[]>();
-      for (const e of (d.eventos || []) as EventoCapi[]) {
-        const lista = mapa.get(String(e.pedido)) || [];
-        lista.push(e);
-        mapa.set(String(e.pedido), lista);
+      if (!afiliado && funil !== "todos") u.searchParams.set("funil", funil);
+      if (produto !== "todos") u.searchParams.set("produto", produto);
+      u.searchParams.set("de", de);
+      u.searchParams.set("ate", ate);
+      try {
+        const r = await fetch(u, { signal: ac.signal });
+        const d = await r.json().catch(() => null);
+        if (ac.signal.aborted) return;
+        if (!d?.ok || !Array.isArray(d.vendas)) {
+          setAviso("Não foi possível aplicar os filtros. A lista abaixo ainda é a anterior.");
+          setCarregando(false);
+          return;
+        }
+        setLinhas(d.vendas);
+        setTetoAtingido(d.vendas.length >= 500);
+        setCarregando(false);
+        if (!afiliado) {
+          const mapa = new Map<string, EventoCapi[]>();
+          for (const e of (d.eventos || []) as EventoCapi[]) {
+            const lista = mapa.get(String(e.pedido)) || [];
+            lista.push(e);
+            mapa.set(String(e.pedido), lista);
+          }
+          setEventosPorPedido(mapa);
+        }
+      } catch {
+        if (ac.signal.aborted) return;
+        setAviso("Não foi possível aplicar os filtros. A lista abaixo ainda é a anterior.");
+        setCarregando(false);
       }
-      setEventosPorPedido(mapa);
-    }, 250);
-    return () => window.clearTimeout(t);
-  }, [busca, status, funil, vendas, porPedido]);
+    }, espera);
+    return () => {
+      window.clearTimeout(t);
+      ac.abort();
+    };
+  }, [busca, status, funil, produto, de, ate, afiliado, rota, temFiltro]);
 
   const funis = useMemo(
     () => Array.from(new Set(funisCadastrados.filter(Boolean))).sort(),
     [funisCadastrados],
   );
+  const filtradas = temFiltro ? linhas : vendas;
+  const eventosVisiveis = temFiltro ? eventosPorPedido : eventosIniciais;
   const statuses = useMemo(
-    () => Array.from(new Set([...Object.keys(ROTULO_STATUS), ...linhas.map((v) => v.status)])).sort(),
-    [linhas],
+    () => Array.from(new Set([...Object.keys(ROTULO_STATUS), ...filtradas.map((v) => v.status)])).sort(),
+    [filtradas],
   );
 
-  const filtradas = linhas;
-
-  const { pagina, aoMudar, fatia, total, porPagina } = usePaginacao(filtradas);
-  const temFiltro = busca !== "" || status !== "todos" || funil !== "todos";
+  const chavePagina = `${busca}|${status}|${funil}|${produto}|${de}|${ate}|${filtradas.length}`;
+  const { pagina, aoMudar, fatia, total, porPagina } = usePaginacao(filtradas, 20, chavePagina);
+  const tetoVisivel = temFiltro ? tetoAtingido : vendas.length >= 500;
+  const carregandoVisivel = temFiltro && carregando;
 
   function limpar() {
     setBusca("");
     setStatus("todos");
     setFunil("todos");
+    setProduto("todos");
+    setAviso("");
   }
+
+  const colunas = afiliado ? 6 : 8;
 
   return (
     <Card className="overflow-hidden">
       <BarraFiltros>
-        <CampoBusca id="filtro-venda" rotulo="Buscar" valor={busca} aoMudar={setBusca} placeholder="Pedido, e-mail, produto…" />
+        <CampoBusca
+          id="filtro-venda"
+          rotulo="Buscar"
+          valor={busca}
+          aoMudar={setBusca}
+          placeholder="Pedido, e-mail, produto…"
+        />
+        <CampoSelect
+          id="filtro-produto"
+          rotulo="Produto"
+          valor={produto}
+          aoMudar={setProduto}
+          className="sm:w-56"
+          opcoes={[{ valor: "todos", rotulo: "Todos" }, ...produtos]}
+        />
         <CampoSelect
           id="filtro-status"
           rotulo="Status"
@@ -170,17 +233,37 @@ export function TabelaVendas({
             ...statuses.map((s) => ({ valor: s, rotulo: ROTULO_STATUS[s] || s })),
           ]}
         />
-        <CampoSelect
-          id="filtro-funil"
-          rotulo="Funil"
-          valor={funil}
-          aoMudar={setFunil}
-          opcoes={[{ valor: "todos", rotulo: "Todos" }, ...funis.map((f) => ({ valor: f, rotulo: f }))]}
-        />
+        {afiliado ? null : (
+          <CampoSelect
+            id="filtro-funil"
+            rotulo="Funil"
+            valor={funil}
+            aoMudar={setFunil}
+            opcoes={[{ valor: "todos", rotulo: "Todos" }, ...funis.map((f) => ({ valor: f, rotulo: f }))]}
+          />
+        )}
         <LimparFiltros aoLimpar={limpar} visivel={temFiltro} />
       </BarraFiltros>
 
-      <div className="border-y border-border">
+      {aviso ? (
+        <div className="px-4 pb-4">
+          <Alert tom="erro" papel="alert">
+            {aviso}
+          </Alert>
+        </div>
+      ) : null}
+      {carregandoVisivel ? (
+        <p className="m-0 px-4 pb-3 text-sm text-muted-foreground" role="status">
+          Aplicando filtros…
+        </p>
+      ) : null}
+      {tetoVisivel && !carregandoVisivel ? (
+        <p className="m-0 px-4 pb-3 text-sm text-muted-foreground">
+          Este filtro passou de 500 vendas. A lista mostra as 500 mais recentes.
+        </p>
+      ) : null}
+
+      <div className="border-y border-border" aria-busy={carregandoVisivel || undefined}>
         <TableWrap>
           <Table>
             <THead>
@@ -189,22 +272,24 @@ export function TabelaVendas({
                 <Th>Produto</Th>
                 <Th>Valor</Th>
                 <Th>Comissão</Th>
-                <Th>Afiliado</Th>
+                {afiliado ? null : <Th>Afiliado</Th>}
                 <Th>Status</Th>
-                <Th>CAPI</Th>
+                {afiliado ? null : <Th>CAPI</Th>}
                 <Th>Quando</Th>
               </Tr>
             </THead>
             <TBody>
               {filtradas.length === 0 ? (
-                <TdVazio colunas={8}>
+                <TdVazio colunas={colunas}>
                   {vendas.length === 0 && !temFiltro
-                    ? "Nenhuma venda ainda. As compras aparecem aqui quando o webhook da Perfect Pay entregar o primeiro pedido."
+                    ? afiliado
+                      ? "Nenhuma venda atribuída aos seus códigos ainda."
+                      : "Nenhuma venda ainda. As compras aparecem aqui quando o webhook da Perfect Pay entregar o primeiro pedido."
                     : "Nenhuma venda corresponde aos filtros aplicados."}
                 </TdVazio>
               ) : (
                 fatia.map((v) => {
-                  const evs = eventosPorPedido.get(v.pedido) || [];
+                  const evs = eventosVisiveis.get(v.pedido) || [];
                   const falhas = evs.filter((e) => !e.fb_success).length;
                   return (
                     <Tr key={v.pedido}>
@@ -222,29 +307,35 @@ export function TabelaVendas({
                       </Td>
                       <Td className="font-medium tabular-nums whitespace-nowrap">{dinheiro(Number(v.valor || 0), v.moeda)}</Td>
                       <Td className="tabular-nums whitespace-nowrap">{dinheiro(Number(v.comissao || 0), v.moeda)}</Td>
-                      <Td>
-                        {v.codigo ? (
-                          <Mono>{v.codigo}</Mono>
-                        ) : (
-                          <span className="text-sm text-muted-foreground">direto</span>
-                        )}
-                      </Td>
+                      {afiliado ? null : (
+                        <Td>
+                          {v.afiliado_nome ? (
+                            <span className="text-sm">{v.afiliado_nome}</span>
+                          ) : v.codigo ? (
+                            <span className="text-sm text-muted-foreground">sem cadastro</span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">direto</span>
+                          )}
+                        </Td>
+                      )}
                       <Td>
                         <StatusBadge estado={tomDoStatus(v.status)}>{ROTULO_STATUS[v.status] || v.status}</StatusBadge>
                       </Td>
-                      <Td>
-                        {evs.length === 0 ? (
-                          <span className="text-sm text-muted-foreground">—</span>
-                        ) : falhas > 0 ? (
-                          <StatusBadge estado="erro" detalhe={evs.find((e) => e.erro)?.erro || undefined}>
-                            {falhas} falha(s)
-                          </StatusBadge>
-                        ) : (
-                          <StatusBadge estado="ok">{evs.length} enviado(s)</StatusBadge>
-                        )}
-                      </Td>
+                      {afiliado ? null : (
+                        <Td>
+                          {evs.length === 0 ? (
+                            <span className="text-sm text-muted-foreground">—</span>
+                          ) : falhas > 0 ? (
+                            <StatusBadge estado="erro" detalhe={evs.find((e) => e.erro)?.erro || undefined}>
+                              {falhas} falha(s)
+                            </StatusBadge>
+                          ) : (
+                            <StatusBadge estado="ok">{evs.length} enviado(s)</StatusBadge>
+                          )}
+                        </Td>
+                      )}
                       <Td className="text-sm whitespace-nowrap text-muted-foreground">
-                        {String(v.criado_em).replace("T", " ").slice(0, 19)}
+                        {quandoEmSaoPaulo(String(v.criado_em))}
                       </Td>
                     </Tr>
                   );

@@ -61,6 +61,7 @@ export function paginaPadraoDoProduto(funil: string, produto: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
   if (/^up[1-9]$/.test(slot)) return `upsell/${slot}`;
+  if (/^cu[1-9]$/.test(slot)) return `upsell/up${slot.slice(2)}`;
   const f = String(funil || "").trim().toLowerCase();
   if (f === "insta" && /^(front|basic|basico|completo|complete)$/.test(slot)) return "cta.html";
   return "index.html";

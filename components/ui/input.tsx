@@ -24,7 +24,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
       data-slot="input"
       aria-invalid={invalido || undefined}
       className={cn(
-        "block h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-2.5 py-1 text-base text-foreground shadow-xs md:text-sm",
+        "block h-9 w-full min-w-0 rounded-md border border-field-border bg-transparent px-2.5 py-1 text-base text-foreground shadow-xs md:text-sm",
         "placeholder:text-muted-foreground",
         "transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
         "read-only:bg-muted read-only:text-muted-foreground",

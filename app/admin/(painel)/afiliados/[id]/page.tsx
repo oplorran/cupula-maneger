@@ -1,10 +1,13 @@
 import { notFound } from "next/navigation";
 import { AfiliadoAtribuicao } from "@/components/AfiliadoAtribuicao";
 import { AfiliadoDados } from "@/components/AdminForms";
+import { DesafiosDoAfiliado } from "@/components/DesafiosDoAfiliado";
 import { ButtonLink, Mono, PageHeader, StatusBadge } from "@/components/ui";
 import { useRotuloTrilha } from "@/components/ui/trilha-contexto";
-import { RotuloTrilha } from "@/components/ui/rotulo-trilha";import { atribuicoesDoAfiliado } from "@/lib/afiliado-atribuicao";
+import { RotuloTrilha } from "@/components/ui/rotulo-trilha";
+import { atribuicoesDoAfiliado } from "@/lib/afiliado-atribuicao";
 import { sessaoAdmin } from "@/lib/auth";
+import { desafiosDoAfiliadoAdmin } from "@/lib/conquistas";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
 
@@ -26,8 +29,9 @@ export default async function AdminAfiliadoPage({ params }: { params: Promise<{ 
   const funis = await atribuicoesDoAfiliado(id);
   const atribuidos = funis.filter((f) => f.liberado).length;
   const pendentes = funis.filter((f) => f.liberado).reduce((s, f) => s + f.faltando, 0);
+  const desafios = await desafiosDoAfiliadoAdmin(id);
 
-  return <ConteudoAfiliado a={a} atribuidos={atribuidos} pendentes={pendentes} funis={funis} />;
+  return <ConteudoAfiliado a={a} atribuidos={atribuidos} pendentes={pendentes} funis={funis} desafios={desafios} />;
 }
 
 /** separado porque `useRotuloTrilha` é hook e a página é async */
@@ -36,11 +40,13 @@ function ConteudoAfiliado({
   atribuidos,
   pendentes,
   funis,
+  desafios,
 }: {
   a: { id: number; nome: string | null; email: string; codigo: string; ativo: boolean };
   atribuidos: number;
   pendentes: number;
   funis: Awaited<ReturnType<typeof atribuicoesDoAfiliado>>;
+  desafios: Awaited<ReturnType<typeof desafiosDoAfiliadoAdmin>>;
 }) {
   return (
     <>
@@ -66,6 +72,7 @@ function ConteudoAfiliado({
       />
 
       <AfiliadoAtribuicao afiliadoId={Number(a.id)} funis={funis} />
+      <DesafiosDoAfiliado linhas={desafios} />
       <AfiliadoDados afiliado={{ id: Number(a.id), nome: a.nome || "", email: a.email, ativo: a.ativo }} />
     </>
   );

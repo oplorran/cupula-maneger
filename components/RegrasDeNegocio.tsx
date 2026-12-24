@@ -154,6 +154,8 @@ const DOMINIOS: Dominio[] = [
       { id: "RN-107", nome: "Token cifrado em AES-256-GCM", desc: "Tokens CAPI são cifrados com AES-256-GCM antes de gravar no banco.", condicao: "Todo salvamento de pixel_token", comportamento: "cifrar() usa ENCRYPTION_KEY do env", excecoes: "Sem chave = texto salvo em claro (fallback)", arquivos: ["lib/cripto.ts"], criticidade: "alta" },
       { id: "RN-108", nome: "Liberação de funil para afiliado", desc: "Admin libera funil para afiliado em afiliado_funis com liberado=true.", condicao: "Atribuição no painel", comportamento: "INSERT ou UPDATE afiliado_funis", excecoes: "Nenhuma", arquivos: ["api/admin/checkouts/route.ts"], criticidade: "media" },
       { id: "RN-109", nome: "Código por slot atômico", desc: "Atribuição de código de afiliado por slot usa transação com tabela auxiliar afiliado_codigo_dono.", condicao: "Salvamento de código", comportamento: "Verifica unicidade, insere em afiliado_codigos + afiliado_codigo_dono", excecoes: "Código já de outro afiliado = erro", arquivos: ["lib/afiliado-codigos.ts"], criticidade: "alta" },
+      { id: "RN-115", nome: "Cadastro de administrador", desc: "Admin ativo cria outro administrador com nome, e-mail único e senha mínima de 8. Afiliado continua nascendo só em Afiliados.", condicao: "POST /api/admin/usuarios sem id", comportamento: "INSERT em usuarios com papel=admin. E-mail já usado é recusado, inclusive se for de afiliado.", excecoes: "E-mail de afiliado = 409 email_afiliado. E-mail de admin = 409 duplicado.", arquivos: ["api/admin/usuarios/route.ts", "lib/usuarios-admin.ts"], criticidade: "alta" },
+      { id: "RN-116", nome: "Último admin ativo protegido", desc: "Não desativa o último administrador ativo nem a própria conta de quem está logado.", condicao: "POST /api/admin/usuarios com ativo:false", comportamento: "Transação com lock. Recusa ultimo_admin ou propria_conta. Ao desativar, apaga as sessões da conta.", excecoes: "Reativar não tem esse bloqueio.", arquivos: ["api/admin/usuarios/route.ts", "lib/usuarios-admin.ts"], criticidade: "alta" },
     ],
   },
   {
@@ -177,7 +179,8 @@ const DOMINIOS: Dominio[] = [
       { id: "RN-302", nome: "Sessão via cookie HTTP-only", desc: "Sessão armazenada em cookie seguro, HTTP-only, SameSite=Lax, 7 dias.", condicao: "Login bem-sucedido", comportamento: "Set-Cookie com flags de segurança", excecoes: "Nenhuma", arquivos: ["lib/auth.ts"], criticidade: "alta" },
       { id: "RN-303", nome: "Hash scrypt com salt próprio", desc: "Senhas hasheadas com scrypt + salt individual por senha.", condicao: "Cadastro e login", comportamento: "hashSenha() gera hash. conferirSenha() compara timing-safe", excecoes: "Hash corrompido retorna false, não derruba", arquivos: ["lib/hash-senha.ts"], criticidade: "alta" },
       { id: "RN-304", nome: "Sessões separadas admin/afiliado", desc: "Cookie do admin (cupula_admin) é diferente do afiliado (cupula_aff).", condicao: "Todo acesso", comportamento: "Nomes de cookie distintos, validação separada", excecoes: "Nenhuma", arquivos: ["lib/auth.ts"], criticidade: "alta" },
-      { id: "RN-305", nome: "Admin semeado automaticamente", desc: "Se não existe admin, o primeiro acesso ao login cria com credenciais do env.", condicao: "Nenhum admin no banco + ADMIN_EMAIL/ADMIN_PASSWORD configurados", comportamento: "Cria admin com papel=admin", excecoes: "Nenhuma", arquivos: ["lib/auth.ts"], criticidade: "media" },
+      { id: "RN-305", nome: "Admin semeado automaticamente", desc: "Se não existe admin, o schema cria o primeiro com credenciais do env. Os demais nascem em Administradores.", condicao: "Nenhum admin no banco + ADMIN_EMAIL/ADMIN_SENHA configurados", comportamento: "Cria admin com papel=admin. Com admin já existente, o env não cria outro.", excecoes: "Admin inativo ainda impede nova semente.", arquivos: ["lib/schema.ts"], criticidade: "media" },
+      { id: "RN-306", nome: "Senha de administrador no servidor", desc: "Criar ou trocar senha de admin exige no mínimo 8 e no máximo 200 caracteres. A senha vai só como hash scrypt.", condicao: "POST /api/admin/usuarios", comportamento: "Senha curta = 400 senha. Lista e API nunca devolvem senha nem hash.", excecoes: "Na edição, senha em branco mantém a atual.", arquivos: ["lib/usuarios-admin.ts", "lib/senha.ts"], criticidade: "alta" },
     ],
   },
   {
@@ -356,11 +359,12 @@ export function RegrasDeNegocio() {
                 <button
                   key={c}
                   type="button"
+                  aria-pressed={critFiltro === c}
                   onClick={() => setCritFiltro(c)}
                   className={cn(
                     "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                     critFiltro === c
-                      ? "bg-primary text-primary-foreground"
+                      ? "bg-selected text-selected-foreground"
                       : "bg-muted text-muted-foreground hover:bg-muted/80",
                   )}
                 >

@@ -82,7 +82,10 @@ export async function salvarAfiliado(entrada: {
   try {
     await transaction(async (q) => {
       if (usuarioId) {
-        await q(`UPDATE usuarios SET email = $2, ativo = true WHERE id = $1`, [usuarioId, email]);
+        await q(
+          `UPDATE usuarios SET email = $2, ativo = CASE WHEN papel = 'afiliado' THEN true ELSE ativo END WHERE id = $1`,
+          [usuarioId, email],
+        );
         if (senha) {
           await q(`UPDATE usuarios SET senha_hash = $2, nome = $3 WHERE id = $1`, [
             usuarioId,
@@ -102,7 +105,7 @@ export async function salvarAfiliado(entrada: {
            ON CONFLICT (email) DO UPDATE SET
              senha_hash = EXCLUDED.senha_hash,
              nome = EXCLUDED.nome,
-             ativo = true,
+             ativo = CASE WHEN usuarios.papel = 'admin' THEN usuarios.ativo ELSE true END,
              papel = CASE WHEN usuarios.papel = 'admin' THEN 'admin' ELSE 'afiliado' END
            RETURNING id`,
           [email, hashSenha(senha), nome],

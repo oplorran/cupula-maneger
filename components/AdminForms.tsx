@@ -263,7 +263,7 @@ export function FunisAdmin({ funis }: { funis: Funil[] }) {
                         { rotulo: "Ver página", icone: <ExternalLink className="size-4" />, onSelect: () => { window.open(`/funil/${f.id}`, "_blank"); } },
                         { rotulo: "Editar", icone: <Pencil className="size-4" />, onSelect: () => abrirEditar(f) },
                         { rotulo: "Remover", icone: <Trash2 className="size-4" />, perigo: true, onSelect: () => {
-                          if (confirm(`Remover o funil ${f.id}? Vão junto os checkouts, códigos e liberações de afiliados.`)) {
+                          if (confirm(`Remover o funil ${f.id}? Vão junto os checkouts, códigos, liberações de afiliados e desafios.`)) {
                             chamar({ remover: true, id: f.id });
                           }
                         }},

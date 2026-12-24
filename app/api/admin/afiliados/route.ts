@@ -50,7 +50,8 @@ export async function POST(req: Request) {
       await sql(`UPDATE afiliados SET ativo = $2 WHERE id = $1`, [alvo, b.ativo]);
       await sql(
         `UPDATE usuarios SET ativo = $2
-          WHERE id = (SELECT usuario_id FROM afiliados WHERE id = $1)`,
+          WHERE id = (SELECT usuario_id FROM afiliados WHERE id = $1)
+            AND papel = 'afiliado'`,
         [alvo, b.ativo],
       );
       return NextResponse.json({ ok: true });

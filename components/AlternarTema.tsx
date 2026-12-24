@@ -102,7 +102,7 @@ export function AlternarTema({ className }: { className?: string }) {
               "hover:bg-muted hover:text-foreground",
               "focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
               // cor + contorno: o estado não depende só de cor
-              ativo && "bg-primary-soft text-primary-soft-foreground ring-1 ring-primary/55",
+              ativo && "bg-primary-soft text-selected-icon ring-1 ring-border-strong",
             )}
           >
             <Icone size={15} aria-hidden />

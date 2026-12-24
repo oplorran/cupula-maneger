@@ -1,29 +1,74 @@
-import { CheckCircle2, AlertTriangle, XCircle, Globe, ArrowRight } from "lucide-react";
+import { CheckCircle2, AlertTriangle, XCircle, ArrowRight } from "lucide-react";
+import { CardVendasPais } from "@/components/CardVendasPais";
+import { ListaRecorte } from "@/components/FaixaRecorte";
 import { Desempenho } from "@/components/Desempenho";
-import { ButtonLink, Card, CardContent, CardHeader, CardTitle, PageHeader } from "@/components/ui";
+import { SeletorPeriodo } from "@/components/SeletorPeriodo";
+import {
+  ButtonLink,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CelulaIdentidade,
+  EmptyState,
+  PageHeader,
+  StatusBadge,
+} from "@/components/ui";
 import { sessaoAfiliado } from "@/lib/auth";
 import { produtosDoAfiliado } from "@/lib/afiliado-produtos";
 import { idiomaPadraoPainel, mesmoIdioma } from "@/lib/idioma-painel";
 import { desempenhoDoAfiliado } from "@/lib/afiliado-desempenho";
+import { codigosDoAfiliado } from "@/lib/consulta-vendas";
+import { hrefComPeriodo, lerPeriodoPagina, mensagemErroPeriodo } from "@/lib/periodo-vendas";
+import { topProdutosAfiliado, ultimasVendasAfiliado } from "@/lib/recortes-periodo";
 import { garantirSchema } from "@/lib/schema";
-import Link from "next/link";
+import { analiseVendasPaisAfiliado } from "@/lib/vendas-por-pais";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/**
- * Início do afiliado: resultado primeiro, caminhos depois.
- *
- * A ordem importa. Quem entra no painel quer saber se está vendendo; a resposta
- * vem antes de qualquer link, e o link sem código já aparece marcado como
- * bloqueado porque o checkout recusa a venda nesse estado.
- */
-export default async function AfiliadoHome() {
+const ROTULO_STATUS: Record<string, string> = {
+  approved: "aprovada",
+  paid: "paga",
+  completed: "concluída",
+  pending: "pendente",
+  waiting_payment: "aguardando",
+  refunded: "devolvida",
+  chargeback: "chargeback",
+  cancelled: "cancelada",
+  canceled: "cancelada",
+  abandoned: "abandonada",
+};
+
+function dinheiro(valor: number): string {
+  return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function statusTom(status: string) {
+  if (status === "approved" || status === "paid" || status === "completed") return "ok" as const;
+  if (status === "chargeback" || status === "cancelled" || status === "canceled") return "erro" as const;
+  if (status === "refunded" || status === "pending" || status === "waiting_payment") return "aviso" as const;
+  return "neutro" as const;
+}
+
+export default async function AfiliadoHome({
+  searchParams,
+}: {
+  searchParams: Promise<{ de?: string; ate?: string }>;
+}) {
   const s = await sessaoAfiliado();
   if (!s) return null;
   await garantirSchema();
+  const leitura = lerPeriodoPagina(await searchParams);
+  const periodo = leitura.periodo;
 
-  const desempenho = await desempenhoDoAfiliado(s.afiliadoId, 30);
+  const desempenho = await desempenhoDoAfiliado(s.afiliadoId, periodo);
+  const codigos = await codigosDoAfiliado(s.afiliadoId);
+  const [analisePais, produtos, ultimas] = await Promise.all([
+    analiseVendasPaisAfiliado(codigos, periodo),
+    topProdutosAfiliado(codigos, periodo),
+    ultimasVendasAfiliado(codigos, periodo),
+  ]);
   const { cards, checkouts, funis } = await produtosDoAfiliado(s.afiliadoId, s.codigoDivulgacao);
   const idiomaInicio = idiomaPadraoPainel([
     ...cards.map((c) => c.idioma),
@@ -61,9 +106,68 @@ export default async function AfiliadoHome() {
 
   return (
     <>
-      <PageHeader titulo="Início" descricao="Seu resultado e o que precisa de atenção" />
+      <PageHeader
+        titulo="Início"
+        descricao="Seu resultado e o que precisa de atenção"
+      />
 
-      <Desempenho dados={desempenho} />
+      <SeletorPeriodo
+        key={`${periodo.de}-${periodo.ate}-${leitura.erro || ""}`}
+        periodo={periodo}
+        erro={mensagemErroPeriodo(leitura.erro)}
+      />
+
+      <CardVendasPais
+        analise={analisePais}
+        periodoRotulo={periodo.rotulo}
+        semCodigo={!codigos.length}
+      />
+
+      <Desempenho
+        dados={desempenho}
+        hrefVendas={hrefComPeriodo("/afiliado/vendas", periodo)}
+        periodoRotulo={periodo.rotulo}
+        umDia={periodo.dias === 1}
+      />
+
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardContent>
+            <ListaRecorte titulo="Produtos que mais renderam comissão" fatias={produtos} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Últimas vendas</CardTitle>
+            <p className="m-0 text-sm text-muted-foreground">{periodo.rotulo}</p>
+          </CardHeader>
+          <CardContent>
+            {ultimas.length === 0 ? (
+              <EmptyState
+                titulo="Nenhuma venda neste período"
+                descricao="As compras atribuídas aos seus códigos aparecem aqui."
+              />
+            ) : (
+              <ul className="m-0 grid list-none p-0">
+                {ultimas.map((v) => (
+                  <li
+                    key={v.pedido}
+                    className="flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0"
+                  >
+                    <CelulaIdentidade principal={v.nome || v.email || v.pedido} secundaria={v.produto || v.email} />
+                    <div className="grid shrink-0 justify-items-end gap-1">
+                      <span className="text-sm font-medium tabular-nums">{dinheiro(Number(v.valor || 0))}</span>
+                      <StatusBadge estado={statusTom(v.status)}>
+                        {ROTULO_STATUS[v.status] || v.status}
+                      </StatusBadge>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <Card className={`mb-4 ${PASSO_COR[passo]}`}>
         <CardHeader className="flex-row items-center gap-3">
@@ -110,27 +214,6 @@ export default async function AfiliadoHome() {
               </ButtonLink>
             </>
           )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="flex-row items-center gap-3">
-          <Globe className="size-5 text-muted-foreground" />
-          <CardTitle>Antes de investir em tráfego</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="m-0 text-sm text-muted-foreground">
-            Cadastre o pixel do produto em{" "}
-            <Link href={`/afiliado/links?idioma=${idiomaInicio}`} className="font-semibold underline">
-              Produtos
-            </Link>
-            . O domínio próprio é opcional: se usar, cadastre no card e aponte os nameservers no registrador.
-            Depois abra{" "}
-            <Link href={`/afiliado/testes?idioma=${idiomaInicio}`} className="font-semibold underline">
-              Testes
-            </Link>
-            {" "}e rode o teste rápido e o robô. O teste não gera venda: só confere se o checkout e o pixel estão prontos.
-          </p>
         </CardContent>
       </Card>
     </>

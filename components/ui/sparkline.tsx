@@ -37,6 +37,8 @@ export function SerieSparkline({ valores, className }: SerieSparklineProps) {
       viewBox={`0 0 ${largura} ${altura}`}
       preserveAspectRatio="none"
       className={className}
+      width="100%"
+      height="40"
       data-slot="sparkline"
     >
       <defs>

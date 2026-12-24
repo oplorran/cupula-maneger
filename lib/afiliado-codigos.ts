@@ -30,7 +30,7 @@ export type CodigoDoAfiliado = {
   criado_em: string;
 };
 
-const SLOTS_UPSELL = /^up[1-9]$/;
+const SLOTS_UPSELL = /^(up|cu)[1-9]$/;
 const RE_PP = /^PPA[0-9A-Z]{3,}$/;
 
 /** Normaliza o slot: minúsculo, sem espaço; 'produto' vira 'front'. */

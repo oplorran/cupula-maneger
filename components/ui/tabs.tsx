@@ -6,8 +6,8 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Abas. O sublinhado do item ativo é a borda inferior: sinal não cromático, some
- * só na inativa.
+ * Abas. O sublinhado do item ativo é a borda inferior em tinta de seleção;
+ * o rótulo ativo permanece na cor de texto, com peso 600.
  *
  * `TabsBase.Panel` mantém o painel no DOM quando montado, mas o Base UI só
  * exibe o ativo — bom para leitor de tela, que não atravessa aba escondida.
@@ -50,7 +50,7 @@ export function Tabs({
             className={cn(
               "-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm whitespace-nowrap text-muted-foreground",
               "hover:text-foreground",
-              "data-[selected]:border-primary data-[selected]:font-semibold data-[selected]:text-foreground",
+              "aria-selected:border-selected aria-selected:font-semibold aria-selected:text-foreground",
               "focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]",
             )}
           >

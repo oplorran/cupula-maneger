@@ -23,4 +23,6 @@ test("produto de upsell cai na página do passo; front do insta cai no cta", () 
   assert.equal(paginaPadraoDoProduto("insta", "basic"), "cta.html");
   assert.equal(paginaPadraoDoProduto("insta", "completo"), "cta.html");
   assert.equal(paginaPadraoDoProduto("molde", "front"), "index.html");
+  assert.equal(paginaPadraoDoProduto("credits", "cu1"), "upsell/up1");
+  assert.equal(paginaPadraoDoProduto("credits", "cu7"), "upsell/up7");
 });

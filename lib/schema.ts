@@ -16,6 +16,7 @@ import { hashSenha } from "./senha";
  *  - capi_retentativas fila de reenvio quando a Meta falha (politica de retry)
  *  - webhook_logs     payload cru de cada webhook recebido (auditoria)
  *  - usuarios/sessoes autenticacao do painel (admin e afiliado)
+ *  - marcos/desafios  catálogo de conquistas (emblema, valor em comissão)
  */
 
 let pronto: Promise<void> | null = null;
@@ -142,10 +143,14 @@ async function corpoDoSchema(q: typeof sql) {
     CREATE INDEX IF NOT EXISTS checkout_links_pagina_idx ON checkout_links (funil, idioma, pagina);
     UPDATE checkout_links SET pagina = CASE
       WHEN produto ~ '^up[1-9]$' THEN 'upsell/' || produto
+      WHEN produto ~ '^cu[1-9]$' THEN 'upsell/up' || substring(produto from '[0-9]+')
       WHEN funil = 'insta' AND produto IN ('front','basic','basico','completo','complete') THEN 'cta.html'
       ELSE 'index.html'
     END
     WHERE pagina IS NULL OR pagina = '';
+    UPDATE checkout_links SET pagina = 'upsell/up' || substring(produto from '[0-9]+')
+     WHERE produto ~ '^cu[1-9]$'
+       AND (pagina IS NULL OR pagina = '' OR pagina = 'index.html');
 
     -- Catálogo de páginas: o checkout escolhe uma linha daqui. O caminho é o
     -- mesmo que o HTML declara em data-pagina, sem o idioma.
@@ -739,6 +744,48 @@ async function corpoDoSchema(q: typeof sql) {
       criado_em timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS tiktok_event_logs_funil_idx ON tiktok_event_logs (funil, criado_em DESC);
+
+    CREATE TABLE IF NOT EXISTS marcos (
+      id serial PRIMARY KEY,
+      nome text NOT NULL,
+      valor numeric NOT NULL CHECK (valor > 0),
+      emblema bytea NOT NULL,
+      emblema_mime text NOT NULL,
+      ativo boolean NOT NULL DEFAULT true,
+      criado_em timestamptz NOT NULL DEFAULT now(),
+      atualizado_em timestamptz NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS desafios (
+      id serial PRIMARY KEY,
+      nome text NOT NULL,
+      valor numeric NOT NULL CHECK (valor > 0),
+      funil text NOT NULL REFERENCES funis(id) ON DELETE CASCADE,
+      periodo text NOT NULL CHECK (periodo IN ('semanal', 'mensal')),
+      emblema bytea NOT NULL,
+      emblema_mime text NOT NULL,
+      ativo boolean NOT NULL DEFAULT true,
+      criado_em timestamptz NOT NULL DEFAULT now(),
+      atualizado_em timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS desafios_funil_idx ON desafios (funil);
+    CREATE INDEX IF NOT EXISTS desafios_ativo_idx ON desafios (ativo, periodo);
+    -- A tabela pode ter nascido sem CASCADE. Sem isso, apagar o funil falha
+    -- enquanto existir desafio, e as outras FKs de funil já saem juntas.
+    ALTER TABLE desafios DROP CONSTRAINT IF EXISTS desafios_funil_fkey;
+    DO $fk$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'desafios_funil_fk' AND connamespace = current_schema()::regnamespace) THEN
+        ALTER TABLE desafios
+          ADD CONSTRAINT desafios_funil_fk FOREIGN KEY (funil) REFERENCES funis(id) ON DELETE CASCADE;
+      END IF;
+    END $fk$;
+
+    CREATE INDEX IF NOT EXISTS vendas_codigo_lower_idx
+      ON vendas (lower(codigo))
+      WHERE codigo IS NOT NULL AND btrim(codigo) <> '';
+    CREATE INDEX IF NOT EXISTS vendas_funil_criado_idx
+      ON vendas (lower(funil), criado_em DESC);
   `);
 
   // Semeadura na MESMA transação do DDL (e já com o schema pronto). Antes ela

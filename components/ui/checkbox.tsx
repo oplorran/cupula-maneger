@@ -36,8 +36,8 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(functi
           aria-describedby={idDescricao}
           className={cn(
             "peer size-[16px] cursor-pointer appearance-none rounded-[4px] border border-field-border bg-input",
-            "checked:border-primary checked:bg-primary",
-            "indeterminate:border-primary indeterminate:bg-primary",
+            "checked:border-selected checked:bg-selected",
+            "indeterminate:border-selected indeterminate:bg-selected",
             "focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
             "disabled:cursor-not-allowed disabled:bg-muted",
           )}
@@ -45,7 +45,7 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(functi
         />
         <span
           aria-hidden
-          className="pointer-events-none absolute hidden text-[11px] leading-none font-bold text-primary-foreground peer-checked:block peer-indeterminate:block"
+          className="pointer-events-none absolute hidden text-[11px] leading-none font-bold text-selected-foreground peer-checked:block peer-indeterminate:block"
         >
           ✓
         </span>

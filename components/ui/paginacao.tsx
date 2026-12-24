@@ -68,8 +68,8 @@ export function Paginacao({ total, pagina, porPagina, aoMudar, substantivo, clas
             className={cn(
               "grid size-8 place-items-center rounded-md text-sm tabular-nums transition-colors",
               p === pagina
-                ? "bg-primary text-primary-foreground"
-                : "bg-primary/10 text-primary hover:bg-primary/20",
+                ? "bg-selected font-semibold text-selected-foreground"
+                : "bg-muted text-foreground hover:bg-secondary",
             )}
           >
             {p}
@@ -97,19 +97,20 @@ export function Paginacao({ total, pagina, porPagina, aoMudar, substantivo, clas
  * `porPagina` fica no hook: as telas não deveriam repetir o número, e a
  * paginação precisa de `pagina`/`aoMudar` de qualquer jeito.
  */
-export function usePaginacao<T>(itens: T[], porPagina = 20) {
-  const [pagina, setPagina] = React.useState(1);
+export function usePaginacao<T>(itens: T[], porPagina = 20, chave?: string) {
+  const [estado, setEstado] = React.useState({ pagina: 1, chave });
+  const pagina = estado.chave === chave ? estado.pagina : 1;
   const paginas = Math.max(1, Math.ceil(itens.length / porPagina));
-
-  // lista filtrada pode encolher e deixar a página atual fora do intervalo
-  React.useEffect(() => {
-    if (pagina > paginas) setPagina(paginas);
-  }, [pagina, paginas]);
+  const paginaAtual = Math.min(pagina, paginas);
 
   const fatia = React.useMemo(
-    () => itens.slice((pagina - 1) * porPagina, pagina * porPagina),
-    [itens, pagina, porPagina],
+    () => itens.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina),
+    [itens, paginaAtual, porPagina],
   );
 
-  return { pagina, aoMudar: setPagina, fatia, total: itens.length, porPagina };
+  function aoMudar(proxima: number) {
+    setEstado({ pagina: proxima, chave });
+  }
+
+  return { pagina: paginaAtual, aoMudar, fatia, total: itens.length, porPagina };
 }

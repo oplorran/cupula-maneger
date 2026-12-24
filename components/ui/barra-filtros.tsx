@@ -9,9 +9,8 @@ import { cn } from "@/lib/utils";
  * Toolbar de filtro acima da tabela.
  *
  * O molde é o da referência: rótulo acima do campo, ícone de busca embutido à
- * esquerda e recorte à direita. O filtro é aplicado no cliente sobre a fatia que
- * a consulta já trouxe (o `LIMIT` do servidor é o teto) — por isso não há
- * debounce nem ida ao banco por tecla.
+ * esquerda e recorte à direita. Listas com teto (`LIMIT`) reconsultam o
+ * servidor; as demais filtram a fatia já carregada.
  *
  * Todo campo tem `<label>` ligado por `htmlFor`, então o leitor de tela anuncia
  * "Buscar por e-mail" e não "campo de texto".
@@ -22,7 +21,7 @@ export interface OpcaoFiltro {
 }
 
 export function BarraFiltros({ className, children, ...props }: React.ComponentPropsWithoutRef<"div">) {
-  return <div className={cn("flex flex-wrap items-end gap-3 px-4 py-6", className)} {...props}>{children}</div>;
+  return <div className={cn("flex flex-wrap items-end gap-3 px-4 py-3", className)} {...props}>{children}</div>;
 }
 
 export function CampoBusca({
@@ -102,6 +101,48 @@ export function CampoSelect({
           </option>
         ))}
       </select>
+    </div>
+  );
+}
+
+export function CampoData({
+  id,
+  rotulo,
+  valor,
+  aoMudar,
+  min,
+  max,
+  invalido = false,
+  className,
+}: {
+  id: string;
+  rotulo: string;
+  valor: string;
+  aoMudar: (valor: string) => void;
+  min?: string;
+  max?: string;
+  invalido?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("grid w-full gap-2 sm:w-44", className)}>
+      <label htmlFor={id} className="text-sm font-medium text-card-foreground">
+        {rotulo}
+      </label>
+      <input
+        id={id}
+        type="date"
+        value={valor}
+        min={min}
+        max={max}
+        aria-invalid={invalido || undefined}
+        onChange={(e) => aoMudar(e.target.value)}
+        className={cn(
+          "h-9 w-full rounded-md border border-field-border bg-input px-2 text-sm text-foreground",
+          "focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none",
+          invalido && "border-destructive",
+        )}
+      />
     </div>
   );
 }

@@ -25,7 +25,7 @@ export function Pagination({ paginaAtual, totalPaginas, hrefPagina, rotulo = "Pa
 
   const base =
     "inline-flex h-[var(--btn-height-sm)] min-w-[var(--btn-height-sm)] items-center justify-center rounded-sm border px-2 text-xs font-semibold no-underline";
-  const ativo = "border-primary bg-primary text-primary-foreground";
+  const ativo = "border-selected bg-selected text-selected-foreground";
   const inativo = "border-border bg-card text-foreground hover:bg-muted";
   const morto = "border-border bg-muted text-muted-foreground";
 

@@ -10,6 +10,7 @@
   .shell {
     display: flex;
     min-height: 100svh;
+    overflow-x: clip;
   }
 
   /* ------- sidebar ------- */
@@ -30,11 +31,23 @@
   }
 
   .sidebar .marca {
-    font-size: var(--t-lg);
+    font-size: var(--t-sm);
     font-weight: 700;
-    color: var(--tc-teal-400);
+    color: var(--sidebar-foreground);
     padding: var(--e-3) var(--e-2) var(--e-5);
-    letter-spacing: -0.02em;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .sidebar .marca-img-painel {
+    display: block;
+    width: auto;
+    height: var(--shell-marca-altura);
+    max-width: 100%;
+  }
+
+  .sidebar .marca-fallback {
+    display: block;
   }
 
   .sidebar .marca small {
@@ -42,7 +55,7 @@
     font-size: var(--t-xs);
     font-weight: 500;
     color: var(--sidebar-muted);
-    letter-spacing: 0.04em;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
     padding-top: 4px;
   }
@@ -112,13 +125,12 @@
     outline-offset: 1px;
   }
 
-  /* ativo: fundo cheio da marca, texto claro, barra lateral e glow */
+  /* ativo: bloco claro sobre a sidebar preta, nos dois temas */
   .menu-item.ativo {
     position: relative;
-    background: var(--primary);
-    color: var(--primary-foreground);
+    background: var(--shell-item-bg-active);
+    color: var(--shell-item-fg-active);
     font-weight: 600;
-    box-shadow: 0 0 12px color-mix(in oklab, var(--primary) 40%, transparent);
   }
 
   .menu-item.ativo::before {
@@ -130,12 +142,12 @@
     width: 3px;
     height: 1.25rem;
     border-radius: 999px;
-    background: var(--tc-teal-300);
+    background: var(--shell-item-icone-active);
   }
 
   .menu-item.ativo .menu-icone {
     opacity: 1;
-    color: var(--primary-foreground);
+    color: var(--shell-item-icone-active);
   }
 
   /* ------- skip link ------- */
@@ -161,10 +173,36 @@
 
   /* ------- coluna de conteúdo ------- */
   .coluna {
+    position: relative;
+    isolation: isolate;
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
+  }
+
+  /* cifrão pontilhado: uma instância no canto da coluna, atrás do conteúdo.
+     A caixa fica dentro da coluna; a máscara no tamanho cheio, alinhada ao
+     topo e à esquerda, preserva o recorte sem aumentar a altura da página. */
+  .marca-pontilhada {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 0;
+    width: calc(var(--shell-marca-pontilhada-tam) * (1 - var(--shell-marca-pontilhada-recorte)));
+    height: calc(var(--shell-marca-pontilhada-tam) * 820 / 655 - var(--shell-marca-pontilhada-tam) * var(--shell-marca-pontilhada-recorte));
+    pointer-events: none;
+    background-color: var(--marca-pontilhada);
+    -webkit-mask-image: url("/marca/logo-cupula-dollar.png");
+    mask-image: url("/marca/logo-cupula-dollar.png");
+    -webkit-mask-size: var(--shell-marca-pontilhada-tam) calc(var(--shell-marca-pontilhada-tam) * 820 / 655);
+    mask-size: var(--shell-marca-pontilhada-tam) calc(var(--shell-marca-pontilhada-tam) * 820 / 655);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: left top;
+    mask-position: left top;
+    -webkit-mask-mode: alpha;
+    mask-mode: alpha;
   }
 
   /* header fixo: trilha à esquerda, tema e conta à direita */
@@ -174,8 +212,6 @@
     z-index: var(--z-header);
     background: var(--background);
     border-bottom: 1px solid var(--border);
-    backdrop-filter: blur(12px);
-    background: color-mix(in oklab, var(--background) 85%, transparent);
   }
 
   .topo-linha {
@@ -188,6 +224,141 @@
     justify-content: space-between;
     gap: var(--e-4);
     padding: 0 var(--e-4);
+  }
+
+  .topo-inicio {
+    display: flex;
+    align-items: center;
+    gap: var(--e-2);
+    min-width: 0;
+  }
+
+  .topo-trilha {
+    min-width: 0;
+  }
+
+  .menu-abrir {
+    display: none;
+    flex: 0 0 auto;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+  }
+
+  .menu-abrir:hover {
+    background: var(--muted);
+  }
+
+  .menu-abrir:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+
+  .menu-abrir svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  .menu-gaveta-veu {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-drawer);
+    background: var(--overlay);
+  }
+
+  .menu-gaveta {
+    position: fixed;
+    inset-block: 0;
+    left: 0;
+    z-index: var(--z-drawer);
+    display: flex;
+    flex-direction: column;
+    gap: var(--e-1);
+    width: min(var(--shell-sidebar), calc(100vw - 3rem));
+    height: 100svh;
+    padding: var(--e-3) var(--e-2);
+    overflow-y: auto;
+    background: var(--sidebar);
+    color: var(--sidebar-foreground);
+    border-right: 1px solid var(--sidebar-border);
+    box-shadow: var(--shadow-2);
+  }
+
+  .menu-gaveta-topo {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--e-2);
+  }
+
+  .menu-gaveta .marca {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--t-sm);
+    font-weight: 700;
+    color: var(--sidebar-foreground);
+    padding: var(--e-3) 0 var(--e-5) var(--e-2);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .menu-gaveta .marca-img-painel {
+    display: block;
+    width: auto;
+    height: var(--shell-marca-altura);
+    max-width: 100%;
+  }
+
+  .menu-gaveta .marca-fallback {
+    display: block;
+  }
+
+  .menu-gaveta .marca small {
+    display: block;
+    font-size: var(--t-xs);
+    font-weight: 500;
+    color: var(--sidebar-muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding-top: 4px;
+    white-space: nowrap;
+  }
+
+  .menu-gaveta-fechar {
+    display: grid;
+    flex: 0 0 auto;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    margin-top: var(--e-1);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--sidebar-foreground);
+    cursor: pointer;
+  }
+
+  .menu-gaveta-fechar:hover {
+    background: var(--sidebar-accent);
+  }
+
+  .menu-gaveta-fechar:focus-visible {
+    outline: 2px solid var(--sidebar-ring);
+    outline-offset: 1px;
+  }
+
+  .menu-gaveta-fechar svg {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .menu-gaveta .menu-item {
+    min-height: 2.75rem;
   }
 
   .topo-trilha ol {
@@ -241,6 +412,8 @@
   }
 
   .conteudo {
+    position: relative;
+    z-index: 1;
     flex: 1;
     width: 100%;
     max-width: 90rem;
@@ -249,74 +422,48 @@
   }
 
   /* ------- responsivo -------
-     Abaixo de 900px a sidebar vira barra superior rolável. É o mesmo recurso do
-     template (lá, uma sheet); aqui a barra horizontal dispensa estado de
-     abertura e mantém o menu sempre alcançável. */
+     Abaixo de 900px a sidebar sai do fluxo. O menu abre numa gaveta à esquerda,
+     disparada pelo botão do header. */
   @media (max-width: 900px) {
     .shell {
       flex-direction: column;
     }
 
     .sidebar {
-      width: 100%;
-      flex: 0 0 auto;
-      height: auto;
-      position: sticky;
-      top: 0;
-      z-index: var(--z-sticky);
-      flex-direction: row;
-      align-items: center;
-      gap: var(--e-2);
-      padding: var(--e-2) var(--e-3);
-      overflow-x: auto;
-      overflow-y: hidden;
-      border-right: 0;
-      border-bottom: 1px solid var(--sidebar-border);
-    }
-
-    .sidebar .marca {
-      padding: 0 var(--e-2) 0 0;
-      flex: 0 0 auto;
-      font-size: var(--t-sm);
-    }
-
-    .sidebar .marca small {
       display: none;
     }
 
-    .nav-menu {
-      flex-direction: row;
-      align-items: center;
-      gap: var(--e-1);
+    .menu-abrir {
+      display: grid;
     }
 
-    /* rótulo de grupo não cabe em barra horizontal */
-    .nav-grupo-rotulo {
-      display: none;
-    }
-
-    .nav-grupo {
-      display: contents;
-    }
-
-    .menu-item {
-      white-space: nowrap;
-      flex: 0 0 auto;
-      min-height: 2.25rem;
-      padding: 0 var(--e-3);
-    }
-
-    /* o header acompanha a barra logo abaixo dela */
-    .topo {
-      top: calc(var(--shell-header) - 1px);
+    .coluna {
+      --shell-marca-pontilhada-tam: 180px;
     }
 
     .topo-linha {
       padding: 0 var(--e-3);
     }
 
+    .topo-trilha ol {
+      overflow: hidden;
+    }
+
+    .topo-trilha [aria-current="page"] {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .conteudo {
       padding: var(--e-4) var(--e-3) 3rem;
+    }
+  }
+
+  @media (min-width: 901px) {
+    .menu-gaveta-veu,
+    .menu-gaveta {
+      display: none;
     }
   }
 
@@ -327,6 +474,16 @@
 
     .conteudo {
       padding: var(--e-3);
+    }
+
+    .marca-pontilhada {
+      display: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .marca-pontilhada {
+      display: none;
     }
   }
 }

@@ -281,15 +281,15 @@
   .btn:disabled,
   .btn[aria-disabled="true"] {
     cursor: not-allowed;
-    /* sem `opacity` global: no botão teal o branco caía para ~1,7:1 */
+    /* sem `opacity` global: o contraste do texto no botão precisa se manter */
     opacity: 1;
     background: var(--disabled-bg);
     border-color: var(--borda);
     color: var(--disabled-fg);
   }
 
-  /* o par teal desativado também troca de fundo: `--teal-desativado` já é
-     `--disabled-bg`, então a cor precisa ser a de texto desativado, não branco */
+  /* o botão primário desativado também troca de fundo: a cor passa a ser
+     a de texto desativado, não a do CTA ativo */
   .btn.ok:disabled {
     background: var(--disabled-bg);
     border-color: var(--borda);

@@ -1,0 +1,228 @@
+.placar-corrida {
+  --corrida-fundo: #f3f6f5;
+  --corrida-tinta: #1b2430;
+  --corrida-suave: #5d6b78;
+  --corrida-ouro: #c4962a;
+  --corrida-teal: #1a9a8c;
+  --corrida-trilha: #d7e3e0;
+  --corrida-linha: #e4ecea;
+  box-sizing: border-box;
+  width: 540px;
+  height: 960px;
+  overflow: hidden;
+  padding: 28px 32px 22px;
+  background: var(--corrida-fundo);
+  color: var(--corrida-tinta);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.placar-corrida * {
+  box-sizing: border-box;
+}
+
+.placar-corrida-marca {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.placar-corrida-marca img,
+.placar-corrida-premios img {
+  display: block;
+  width: auto;
+  max-width: none;
+  height: 22px;
+  max-height: 22px;
+  object-fit: contain;
+}
+
+.placar-corrida-premios img {
+  height: 16px;
+  max-height: 16px;
+}
+
+.placar-corrida-kicker {
+  margin: 0;
+  color: var(--corrida-suave);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.placar-corrida h2 {
+  margin: 12px 0 0;
+  font-size: 28px;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.placar-corrida-parcial {
+  margin: 6px 0 0;
+  color: var(--corrida-suave);
+  font-size: 14px;
+}
+
+.placar-corrida-lider {
+  margin: 12px 0 0;
+  color: var(--corrida-ouro);
+  font-size: 32px;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.placar-corrida-ritmo {
+  margin: 8px 0 0;
+  color: var(--corrida-teal);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.placar-corrida-meta {
+  margin-top: 12px;
+}
+
+.placar-corrida-barra {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--corrida-trilha);
+}
+
+.placar-corrida-barra > span {
+  display: block;
+  height: 100%;
+  background: var(--corrida-teal);
+}
+
+.placar-corrida-marcos {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--corrida-suave);
+  font-size: 11px;
+}
+
+.placar-corrida-marcos strong {
+  color: var(--corrida-teal);
+  font-weight: 700;
+}
+
+.placar-corrida-lista {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.placar-corrida-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--corrida-linha);
+}
+
+.placar-corrida-item[data-lider="true"] .placar-corrida-nome,
+.placar-corrida-item[data-lider="true"] .placar-corrida-pos {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.placar-corrida-pos {
+  color: var(--corrida-suave);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.placar-corrida-item[data-lider="true"] .placar-corrida-pos {
+  color: var(--corrida-ouro);
+}
+
+.placar-corrida-nome {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.placar-corrida-valor {
+  color: var(--corrida-teal);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.placar-corrida-selo {
+  display: block;
+  margin-top: 1px;
+  color: var(--corrida-ouro);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.placar-corrida-corte {
+  margin: 6px 0 2px;
+  color: var(--corrida-teal);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.placar-corrida-total {
+  margin: 10px 0 0;
+  color: var(--corrida-teal);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.placar-corrida-total span {
+  color: var(--corrida-suave);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.placar-corrida-fonte {
+  margin: 4px 0 0;
+  color: var(--corrida-suave);
+  font-size: 12px;
+}
+
+.placar-corrida-premios {
+  margin-top: 8px;
+}
+
+.placar-corrida-premios p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.placar-corrida-vazio {
+  margin: 24px 0 0;
+  color: var(--corrida-suave);
+  font-size: 14px;
+}
+
+.peca-corrida-miniatura {
+  width: 270px;
+  height: 480px;
+  overflow: hidden;
+}
+
+.peca-corrida-miniatura .placar-corrida {
+  transform: scale(0.5);
+  transform-origin: top left;
+}
+
+.peca-corrida-captura {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  pointer-events: none;
+}

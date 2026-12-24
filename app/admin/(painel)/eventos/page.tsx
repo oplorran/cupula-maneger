@@ -48,7 +48,7 @@ export default async function AdminEventosPage() {
         <section className="mt-8">
           <h2 className="mb-3 text-base font-semibold">Jornada do visitante</h2>
           <p className="mb-4 text-sm text-muted-foreground">Acessos e passos enviados pelo funil, com a URL completa.</p>
-          <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
+          <div className="overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left">

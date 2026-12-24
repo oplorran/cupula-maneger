@@ -15,6 +15,8 @@ const MENU: GrupoNavegacao[] = [
     rotulo: "Divulgação",
     itens: [
       { href: "/afiliado", label: "Início", exato: true, icone: ICONES.visaoGeral },
+      { href: "/afiliado/vendas", label: "Vendas", icone: ICONES.vendas },
+      { href: "/afiliado/conquistas", label: "Conquistas", icone: ICONES.conquistas },
       { href: "/afiliado/links", label: "Produtos", icone: ICONES.funis },
       { href: "/afiliado/dominios", label: "Domínios", icone: ICONES.dominios },
       { href: "/afiliado/testes", label: "Testes", icone: ICONES.testes },
@@ -24,6 +26,8 @@ const MENU: GrupoNavegacao[] = [
 
 const ROTULOS: Record<string, string> = {
   afiliado: "Início",
+  vendas: "Vendas",
+  conquistas: "Conquistas",
   links: "Produtos",
   dominios: "Domínios",
   testes: "Testes",
