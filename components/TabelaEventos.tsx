@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
+  Alert,
   BarraFiltros,
   CampoBusca,
   CampoSelect,
@@ -36,8 +37,22 @@ export interface EventoCapi2 {
   moeda: string | null;
   email: string | null;
   erro: string | null;
+  pedido: string | null;
+  host: string | null;
+  event_source_url: string | null;
   criado_em: string;
 }
+
+const EVENTOS_FILTRO = [
+  { valor: "todos", rotulo: "Todos" },
+  { valor: "PageView", rotulo: "PageView" },
+  { valor: "ViewContent", rotulo: "ViewContent" },
+  { valor: "InitiateCheckout", rotulo: "InitiateCheckout" },
+  { valor: "AddToCart", rotulo: "AddToCart" },
+  { valor: "Lead", rotulo: "Lead" },
+  { valor: "CompleteRegistration", rotulo: "CompleteRegistration" },
+  { valor: "Purchase", rotulo: "Purchase" },
+];
 
 /**
  * Tabela de eventos CAPI com filtro e paginação de cliente (a consulta já traz
@@ -47,33 +62,63 @@ export interface EventoCapi2 {
 export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
   const [busca, setBusca] = useState("");
   const [resultado, setResultado] = useState("todos");
+  const [evento, setEvento] = useState("todos");
   const [linhas, setLinhas] = useState(eventos);
+  const [aviso, setAviso] = useState("");
+  const [carregando, setCarregando] = useState(false);
+  const [tetoAtingido, setTetoAtingido] = useState(false);
+
+  const temFiltro = busca !== "" || resultado !== "todos" || evento !== "todos";
 
   useEffect(() => {
-    setLinhas(eventos);
-  }, [eventos]);
+    if (!temFiltro) return;
 
-  useEffect(() => {
     const termo = busca.trim();
-    if (!termo && resultado === "todos") {
-      setLinhas(eventos);
-      return;
-    }
+    const espera = termo ? 250 : 0;
+    const ac = new AbortController();
     const t = window.setTimeout(async () => {
+      setCarregando(true);
+      setAviso("");
       const u = new URL("/api/admin/eventos", window.location.origin);
       if (termo) u.searchParams.set("q", termo);
       if (resultado !== "todos") u.searchParams.set("resultado", resultado);
-      const r = await fetch(u);
-      const d = await r.json().catch(() => null);
-      if (d?.ok && Array.isArray(d.eventos)) setLinhas(d.eventos);
-    }, 250);
-    return () => window.clearTimeout(t);
-  }, [busca, resultado, eventos]);
+      if (evento !== "todos") u.searchParams.set("event", evento);
+      try {
+        const r = await fetch(u, { signal: ac.signal });
+        const d = await r.json().catch(() => null);
+        if (ac.signal.aborted) return;
+        if (!d?.ok || !Array.isArray(d.eventos)) {
+          setAviso("Não foi possível aplicar os filtros. A lista abaixo ainda é a anterior.");
+          setCarregando(false);
+          return;
+        }
+        setLinhas(d.eventos);
+        setTetoAtingido(d.eventos.length >= 500);
+        setCarregando(false);
+      } catch {
+        if (ac.signal.aborted) return;
+        setAviso("Não foi possível aplicar os filtros. A lista abaixo ainda é a anterior.");
+        setCarregando(false);
+      }
+    }, espera);
+    return () => {
+      window.clearTimeout(t);
+      ac.abort();
+    };
+  }, [busca, resultado, evento, temFiltro]);
 
-  const filtrados = useMemo(() => linhas, [linhas]);
+  const filtrados = temFiltro ? linhas : eventos;
+  const chavePagina = `${busca}|${resultado}|${evento}|${filtrados.length}`;
+  const { pagina, aoMudar, fatia, total, porPagina } = usePaginacao(filtrados, 20, chavePagina);
+  const carregandoVisivel = temFiltro && carregando;
+  const tetoVisivel = temFiltro && tetoAtingido;
 
-  const { pagina, aoMudar, fatia, total, porPagina } = usePaginacao(filtrados);
-  const temFiltro = busca !== "" || resultado !== "todos";
+  function limpar() {
+    setBusca("");
+    setResultado("todos");
+    setEvento("todos");
+    setAviso("");
+  }
 
   return (
     <Card className="overflow-hidden">
@@ -83,7 +128,15 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
           rotulo="Buscar"
           valor={busca}
           aoMudar={setBusca}
-          placeholder="Evento, funil, pixel, e-mail…"
+          placeholder="Domínio, URL, pedido, event_id…"
+        />
+        <CampoSelect
+          id="filtro-nome-evento"
+          rotulo="Evento"
+          valor={evento}
+          aoMudar={setEvento}
+          className="sm:w-52"
+          opcoes={EVENTOS_FILTRO}
         />
         <CampoSelect
           id="filtro-resultado"
@@ -96,16 +149,28 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
             { valor: "falha", rotulo: "Falhas" },
           ]}
         />
-        <LimparFiltros
-          visivel={temFiltro}
-          aoLimpar={() => {
-            setBusca("");
-            setResultado("todos");
-          }}
-        />
+        <LimparFiltros visivel={temFiltro} aoLimpar={limpar} />
       </BarraFiltros>
 
-      <div className="border-y border-border">
+      {aviso && temFiltro ? (
+        <div className="px-4 pb-4">
+          <Alert tom="erro" papel="alert">
+            {aviso}
+          </Alert>
+        </div>
+      ) : null}
+      {carregandoVisivel ? (
+        <p className="m-0 px-4 pb-3 text-sm text-muted-foreground" role="status">
+          Aplicando filtros…
+        </p>
+      ) : null}
+      {tetoVisivel && !carregandoVisivel ? (
+        <p className="m-0 px-4 pb-3 text-sm text-muted-foreground">
+          Este filtro passou de 500 eventos. A lista mostra os 500 mais recentes.
+        </p>
+      ) : null}
+
+      <div className="border-y border-border" aria-busy={carregandoVisivel || undefined}>
         <TableWrap>
           <Table>
             <THead>
@@ -113,6 +178,8 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
                 <Th>Evento</Th>
                 <Th>Resultado</Th>
                 <Th>Funil</Th>
+                <Th>Host</Th>
+                <Th>Pedido</Th>
                 <Th>Pixel</Th>
                 <Th>Valor</Th>
                 <Th>Erro</Th>
@@ -121,10 +188,10 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
             </THead>
             <TBody>
               {filtrados.length === 0 ? (
-                <TdVazio colunas={7}>
-                  {eventos.length === 0
-                    ? "Nenhum evento registrado ainda. Os envios aparecem aqui depois do primeiro disparo para a Meta."
-                    : "Nenhum evento corresponde aos filtros aplicados."}
+                <TdVazio colunas={9}>
+                  {temFiltro
+                    ? "Nenhum evento corresponde aos filtros aplicados."
+                    : "Nenhum evento registrado ainda. Os envios aparecem aqui depois do primeiro disparo para a Meta."}
                 </TdVazio>
               ) : (
                 fatia.map((e, i) => (
@@ -141,6 +208,11 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
                           <Mono>{e.event_id}</Mono>
                         </div>
                       ) : null}
+                      {e.event_source_url ? (
+                        <div className="mt-0.5 max-w-[22rem] truncate text-xs text-muted-foreground" title={e.event_source_url}>
+                          {e.event_source_url}
+                        </div>
+                      ) : null}
                     </Td>
                     <Td>
                       {e.fb_success ? (
@@ -150,6 +222,12 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
                       )}
                     </Td>
                     <Td>{e.funnel || <span className="text-muted-foreground">—</span>}</Td>
+                    <Td>
+                      {e.host ? <Mono>{e.host}</Mono> : <span className="text-muted-foreground">—</span>}
+                    </Td>
+                    <Td>
+                      {e.pedido ? <Mono>{e.pedido}</Mono> : <span className="text-muted-foreground">—</span>}
+                    </Td>
                     <Td>
                       <Mono>{e.pixel_id || "-"}</Mono>
                     </Td>

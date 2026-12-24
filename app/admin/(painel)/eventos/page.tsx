@@ -12,7 +12,7 @@ export default async function AdminEventosPage() {
   await garantirSchema();
   const eventos = await sql<EventoCapi2>(
     `SELECT event_name, event_id, content_name, funnel, funnel_language, audiencia, pixel_id, fb_success,
-            fb_events_received, valor, moeda, email, erro, criado_em
+            fb_events_received, valor, moeda, email, erro, pedido, host, event_source_url, criado_em
        FROM capi_event_logs ORDER BY criado_em DESC LIMIT 200`,
   );
   const jornada = await sql<{ event: string; page_url: string | null; funil: string | null; visitor_id: string | null; criado_em: string }>(

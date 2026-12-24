@@ -446,6 +446,7 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
     ip: ip || null,
     email: texto(body.email) || null,
     erro: ok ? "" : JSON.stringify(principal?.error || "").slice(0, 500),
+    host: hostReq || null,
   });
 
   if (pixels.length && !ok && deveRetentar(results)) {

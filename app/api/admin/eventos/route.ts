@@ -35,13 +35,14 @@ export async function GET(req: Request) {
     if (resultado === "falha") where.push(`fb_success = false`);
     if (q) {
       params.push(`%${q}%`);
-      where.push(`(event_name ILIKE $${params.length} OR funnel ILIKE $${params.length} OR event_id ILIKE $${params.length} OR email ILIKE $${params.length} OR content_name ILIKE $${params.length} OR pixel_id ILIKE $${params.length} OR pedido ILIKE $${params.length})`);
+      where.push(`(event_name ILIKE $${params.length} OR funnel ILIKE $${params.length} OR event_id ILIKE $${params.length} OR email ILIKE $${params.length} OR content_name ILIKE $${params.length} OR pixel_id ILIKE $${params.length} OR pedido ILIKE $${params.length} OR host ILIKE $${params.length} OR event_source_url ILIKE $${params.length})`);
     }
     const clausula = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const filtrado = Boolean(q || funil || event || pedido || resultado);
     const rows = await sql(
       `SELECT id, event_name, event_id, content_name, funnel, funnel_language, audiencia,
-              pixel_id, fb_success, fb_events_received, valor, moeda, email, erro, pedido, criado_em
+              pixel_id, fb_success, fb_events_received, valor, moeda, email, erro, pedido,
+              host, event_source_url, criado_em
          FROM capi_event_logs ${clausula} ORDER BY criado_em DESC LIMIT ${filtrado ? 500 : 200}`,
       params,
     );
