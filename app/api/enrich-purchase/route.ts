@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { compraNoCapi } from "@/lib/capi";
 import { sql } from "@/lib/db";
 import { afiliadoDoCodigo } from "@/lib/pixel-resolver";
+import { ehCredito } from "@/lib/perfectpay";
 import {
   contarAcesso,
   guardarEnriquecimento,
@@ -99,6 +100,7 @@ export async function POST(req: Request) {
         [email, visitorId || ""],
       );
       for (const v of pendentes) {
+        if (ehCredito(v.produto || "", null, v.product_code)) continue;
         try {
           await compraNoCapi({
             email: v.email,

@@ -1,6 +1,7 @@
 import { EmptyState, PageHeader } from "@/components/ui";
-import { TabelaEventos, type EventoCapi2 } from "@/components/TabelaEventos";
+import { TabelaEventos } from "@/components/TabelaEventos";
 import { sessaoAdmin } from "@/lib/auth";
+import { listarEventosCapi } from "@/lib/consulta-eventos";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
 
@@ -10,16 +11,12 @@ export const runtime = "nodejs";
 export default async function AdminEventosPage() {
   if (!(await sessaoAdmin())) return null;
   await garantirSchema();
-  const eventos = await sql<EventoCapi2>(
-    `SELECT event_name, event_id, content_name, funnel, funnel_language, audiencia, pixel_id, fb_success,
-            fb_events_received, valor, moeda, email, erro, pedido, host, event_source_url, criado_em
-       FROM capi_event_logs ORDER BY criado_em DESC LIMIT 200`,
-  );
+  const eventos = await listarEventosCapi({ limite: 200 });
   const jornada = await sql<{ event: string; page_url: string | null; funil: string | null; visitor_id: string | null; criado_em: string }>(
     `SELECT event, page_url, funil, visitor_id, criado_em
        FROM funnel_events ORDER BY criado_em DESC LIMIT 100`,
   );
-  const falhas = eventos.filter((e) => !e.fb_success).length;
+  const falhas = eventos.filter((e) => e.resultado === "falha").length;
 
   return (
     <>

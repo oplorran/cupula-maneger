@@ -22,6 +22,15 @@ import {
   Tr,
   usePaginacao,
 } from "@/components/ui";
+import { quandoEmSaoPaulo } from "@/lib/filtro-vendas";
+
+export type ResultadoCapi =
+  | "aceito"
+  | "falha"
+  | "afiliado_sem_pixel"
+  | "direto"
+  | "pixel_qa"
+  | "sem_dados";
 
 export interface EventoCapi2 {
   event_name: string;
@@ -41,6 +50,45 @@ export interface EventoCapi2 {
   host: string | null;
   event_source_url: string | null;
   criado_em: string;
+  afiliado_nome?: string | null;
+  resultado?: ResultadoCapi;
+}
+
+function resultadoDaLinha(e: EventoCapi2): ResultadoCapi {
+  if (e.resultado) return e.resultado;
+  return e.fb_success ? "aceito" : "falha";
+}
+
+function seloResultado(e: EventoCapi2) {
+  const resultado = resultadoDaLinha(e);
+  if (resultado === "aceito") {
+    return { estado: "ok" as const, texto: `aceito · ${e.fb_events_received ?? 1}`, detalhe: "A Meta recebeu o evento." };
+  }
+  if (resultado === "falha") {
+    return {
+      estado: "erro" as const,
+      texto: "falha",
+      detalhe: "O afiliado tinha pixel, funil e checkout, e a Meta não recebeu.",
+    };
+  }
+  if (resultado === "afiliado_sem_pixel") {
+    return {
+      estado: "aviso" as const,
+      texto: "sem pixel",
+      detalhe: "O afiliado ainda não tinha pixel daquele funil ou produto na hora do evento.",
+    };
+  }
+  if (resultado === "pixel_qa") {
+    return { estado: "info" as const, texto: "QA", detalhe: "O envio foi ao pixel QA do produtor." };
+  }
+  if (resultado === "sem_dados") {
+    return {
+      estado: "aviso" as const,
+      texto: "sem dados",
+      detalhe: "Faltou dado de funil ou checkout para cobrar o disparo como falha.",
+    };
+  }
+  return { estado: "neutro" as const, texto: "direto", detalhe: "Evento sem afiliado. Não entra como falha de afiliado." };
 }
 
 const EVENTOS_FILTRO = [
@@ -128,7 +176,7 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
           rotulo="Buscar"
           valor={busca}
           aoMudar={setBusca}
-          placeholder="Domínio, URL, pedido, event_id…"
+          placeholder="Pedido, domínio, afiliado…"
         />
         <CampoSelect
           id="filtro-nome-evento"
@@ -143,10 +191,15 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
           rotulo="Resultado"
           valor={resultado}
           aoMudar={setResultado}
+          className="sm:w-52"
           opcoes={[
             { valor: "todos", rotulo: "Todos" },
             { valor: "ok", rotulo: "Aceitos" },
             { valor: "falha", rotulo: "Falhas" },
+            { valor: "afiliado_sem_pixel", rotulo: "Sem pixel" },
+            { valor: "direto", rotulo: "Direto" },
+            { valor: "pixel_qa", rotulo: "QA" },
+            { valor: "sem_dados", rotulo: "Sem dados" },
           ]}
         />
         <LimparFiltros visivel={temFiltro} aoLimpar={limpar} />
@@ -177,9 +230,10 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
               <Tr>
                 <Th>Evento</Th>
                 <Th>Resultado</Th>
-                <Th>Funil</Th>
-                <Th>Host</Th>
+                <Th>Afiliado</Th>
                 <Th>Pedido</Th>
+                <Th>Host</Th>
+                <Th>Funil</Th>
                 <Th>Pixel</Th>
                 <Th>Valor</Th>
                 <Th>Erro</Th>
@@ -188,7 +242,7 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
             </THead>
             <TBody>
               {filtrados.length === 0 ? (
-                <TdVazio colunas={9}>
+                <TdVazio colunas={10}>
                   {temFiltro
                     ? "Nenhum evento corresponde aos filtros aplicados."
                     : "Nenhum evento registrado ainda. Os envios aparecem aqui depois do primeiro disparo para a Meta."}
@@ -215,28 +269,44 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
                       ) : null}
                     </Td>
                     <Td>
-                      {e.fb_success ? (
-                        <StatusBadge estado="ok">aceito · {e.fb_events_received ?? 1}</StatusBadge>
-                      ) : (
-                        <StatusBadge estado="erro">falha</StatusBadge>
-                      )}
+                      {(() => {
+                        const selo = seloResultado(e);
+                        return (
+                          <StatusBadge estado={selo.estado} detalhe={selo.detalhe}>
+                            {selo.texto}
+                          </StatusBadge>
+                        );
+                      })()}
                     </Td>
-                    <Td>{e.funnel || <span className="text-muted-foreground">—</span>}</Td>
                     <Td>
-                      {e.host ? <Mono>{e.host}</Mono> : <span className="text-muted-foreground">—</span>}
+                      {e.afiliado_nome ? (
+                        <span className={e.afiliado_nome === "direto" || e.afiliado_nome === "sem cadastro" ? "text-muted-foreground" : undefined}>
+                          {e.afiliado_nome}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </Td>
                     <Td>
                       {e.pedido ? <Mono>{e.pedido}</Mono> : <span className="text-muted-foreground">—</span>}
                     </Td>
                     <Td>
-                      <Mono>{e.pixel_id || "-"}</Mono>
+                      {e.host ? <Mono>{e.host}</Mono> : <span className="text-muted-foreground">—</span>}
+                    </Td>
+                    <Td>{e.funnel || <span className="text-muted-foreground">—</span>}</Td>
+                    <Td>
+                      <Mono>{e.pixel_id || "—"}</Mono>
                     </Td>
                     <Td className="tabular-nums whitespace-nowrap">
                       {e.valor ? Number(e.valor).toLocaleString("pt-BR", { style: "currency", currency: e.moeda || "BRL" }) : "—"}
                     </Td>
                     <Td className="max-w-[22rem]">
-                      {e.erro ? (
+                      {e.erro && resultadoDaLinha(e) === "falha" ? (
                         <span className="block truncate font-mono text-xs text-destructive" title={e.erro}>
+                          {e.erro}
+                        </span>
+                      ) : e.erro ? (
+                        <span className="block truncate font-mono text-xs text-muted-foreground" title={e.erro}>
                           {e.erro}
                         </span>
                       ) : (
@@ -244,7 +314,7 @@ export function TabelaEventos({ eventos }: { eventos: EventoCapi2[] }) {
                       )}
                     </Td>
                     <Td className="text-sm whitespace-nowrap text-muted-foreground">
-                      {new Date(e.criado_em).toLocaleString("pt-BR")}
+                      {quandoEmSaoPaulo(e.criado_em)}
                     </Td>
                   </Tr>
                 ))

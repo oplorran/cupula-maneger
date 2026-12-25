@@ -13,6 +13,7 @@ import {
   pixelDoProdutor,
   pixelDaPagina,
   funilDoHost,
+  afiliadoDoCodigo,
   type Pixel,
 } from "./pixel-resolver";
 import { enviarTikTok } from "./tiktok";
@@ -348,6 +349,10 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
   const eventName = texto(body.eventName || body.event_name);
   if (!eventName) return Response.json({ error: "eventName is required" }, { status: 400 });
   if (RUIDOSOS.has(eventName)) return Response.json({ success: true, skipped: true, reason: "noisy_engagement_event" });
+  // CS-002: Purchase oficial sai só do webhook. O navegador não pode criar compra.
+  if (/^(purchase|completepayment)$/i.test(eventName)) {
+    return Response.json({ success: true, skipped: true, reason: "purchase_somente_webhook" });
+  }
 
   const eventId = texto(body.eventId || body.event_id) || null;
   const eventSourceUrl = texto(body.eventSourceUrl || body.event_source_url) || null;
@@ -561,8 +566,8 @@ export async function compraNoCapi(entrada: {
       fbp: entrada.fbp,
       externalId: entrada.pedido,
       // IP de quem comprou (não o do webhook): é sinal de correspondência da
-      // Meta. O corpo traz client_ip, que o header do proxy não tem.
-      clientIp: entrada.clientIp || undefined,
+      // Meta. `enviar` lê `ip`, não `clientIp`.
+      ip: entrada.clientIp || undefined,
     },
     {
       value: entrada.valor,
@@ -602,7 +607,7 @@ export async function compraNoCapi(entrada: {
     moeda: entrada.moeda,
     fbc: entrada.fbc || null,
     fbp: entrada.fbp || null,
-    ip: null,
+    ip: entrada.clientIp || null,
     email: entrada.email,
     erro: ok ? "" : motivo.slice(0, 500),
     pedido: entrada.pedido,
@@ -637,6 +642,8 @@ export async function compraNoCapi(entrada: {
         // o mesmo pixel_produto, sem recalcular por domínio.
         productCode: entrada.productCode || null,
         afiliadoId: entrada.afiliadoId || null,
+        codigo: entrada.codigo || null,
+        clientIp: entrada.clientIp || null,
       },
       host,
       motivo,
@@ -664,8 +671,11 @@ export async function processarRetentativas(limite = 20) {
     const funnel = texto(p.funnel || "");
     const url = texto(p.eventSourceUrl) || null;
     // RN039: retentativa também tenta pixel por produto primeiro.
-    const retryAfiliadoId = typeof p.afiliadoId === "number" ? p.afiliadoId : null;
+    let retryAfiliadoId = typeof p.afiliadoId === "number" ? p.afiliadoId : null;
     const retryProductCode = texto(p.productCode) || null;
+    if (!retryAfiliadoId && texto(p.codigo)) {
+      retryAfiliadoId = await afiliadoDoCodigo(texto(p.codigo)).catch(() => null);
+    }
     const doProdutoRetry = await pixelDoProduto(retryAfiliadoId, retryProductCode).catch(() => null);
     let pixels: Pixel[];
     if (doProdutoRetry) {

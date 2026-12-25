@@ -216,6 +216,9 @@ export async function tratarTikTok(req: Request) {
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const eventName = String(b.event_name || b.eventName || "").trim();
   if (!eventName) return Response.json({ ok: false, motivo: "evento" }, { status: 400 });
+  if (/^(purchase|completepayment)$/i.test(eventName)) {
+    return Response.json({ ok: true, skipped: true, reason: "purchase_somente_webhook" });
+  }
 
   const host = hostDaRequisicao(req);
   const resultado = await enviarTikTok({

@@ -129,7 +129,7 @@ function num(v: unknown) {
   return Number.isFinite(n) ? n : 0;
 }
 
-function ehCredito(produto: string, external?: string | null, code?: string | null) {
+export function ehCredito(produto: string, external?: string | null, code?: string | null) {
   const t = `${produto} ${external || ""} ${code || ""}`.toLowerCase();
   if (/^app:/i.test(String(external || ""))) return true;
   // `credits` no plural é o que o produto real usa ("Credits - 2700"); só
