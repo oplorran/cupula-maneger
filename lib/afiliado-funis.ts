@@ -35,6 +35,20 @@ function idiomas(bruto: string | null): string[] {
     .filter(Boolean);
 }
 
+/** Site molde da Cúpula (`site_cupula`). Sem fallback para o id do funil. */
+export async function siteCupulaDoFunil(funil: string, soAtivo = false): Promise<string> {
+  await garantirSchema();
+  const id = String(funil || "").trim().toLowerCase();
+  if (!id) return "";
+  const rows = await sql<{ site_cupula: string | null }>(
+    soAtivo
+      ? `SELECT site_cupula FROM funis WHERE id = $1 AND ativo = true LIMIT 1`
+      : `SELECT site_cupula FROM funis WHERE id = $1 LIMIT 1`,
+    [id],
+  );
+  return String(rows[0]?.site_cupula || "").trim();
+}
+
 /** O funil existe, está ativo e está liberado para o afiliado? */
 export async function afiliadoPodeFunil(afiliadoId: number, funil: string): Promise<boolean> {
   await garantirSchema();

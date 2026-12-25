@@ -1,10 +1,25 @@
 import { NextResponse } from "next/server";
+import { siteCupulaDoFunil } from "@/lib/afiliado-funis";
 import { sessaoAdmin } from "@/lib/auth";
 import { cifrar } from "@/lib/cripto";
 import { sql } from "@/lib/db";
 import { garantirSchema } from "@/lib/schema";
-import { publicarDominioProprio, removerDominioCupula, verificarDominioCupula } from "@/lib/cupula-mcp";
+import {
+  cadastrarUrlCupula,
+  publicarDominioProprio,
+  removerDominioCupula,
+  slugSiteManager,
+  verificarDominioCupula,
+} from "@/lib/cupula-mcp";
+import { dominioAtivoNaCupula, dominioLigadoAoSite, statusDominioPublicado } from "@/lib/dominio-status-regra";
 import { normalizarHost } from "@/lib/pixel-resolver";
+
+function respostaDaCupula(erro: unknown) {
+  const msg = erro instanceof Error ? erro.message : "";
+  if (msg === "cupula_site_ocupado") return NextResponse.json({ ok: false, motivo: "em_uso" }, { status: 409 });
+  if (msg === "cupula_site") return NextResponse.json({ ok: false, motivo: "sem_site" }, { status: 400 });
+  return NextResponse.json({ ok: false, motivo: "cupula" }, { status: 502 });
+}
 
 export const dynamic = "force-dynamic";
 
@@ -53,17 +68,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, dominios: await listar() });
     }
     if (b.verificar) {
-      const row = await sql<{ cupula_id: string | null; nameservers: string | null }>(
-        `SELECT cupula_id, nameservers FROM dominios_sistema WHERE host = $1`,
+      const row = await sql<{ cupula_id: string | null; nameservers: string | null; funil: string | null }>(
+        `SELECT cupula_id, nameservers, funil FROM dominios_sistema WHERE host = $1`,
         [host],
       );
       if (!row[0]) return NextResponse.json({ ok: false, motivo: "vazio" }, { status: 404 });
+      let ligado = true;
+      try {
+        const slugSite = row[0].funil ? await siteCupulaDoFunil(String(row[0].funil)) : slugSiteManager();
+        if (row[0].funil && !slugSite) return NextResponse.json({ ok: false, motivo: "sem_site" }, { status: 400 });
+        const cupula = await publicarDominioProprio(host, slugSite);
+        ligado = dominioLigadoAoSite(cupula.site, slugSite);
+        if (row[0].funil) await cadastrarUrlCupula(slugSite, `https://${host}/`).catch(() => {});
+      } catch (erro) {
+        console.error("[dominios-admin] verificar vinculo", erro instanceof Error ? erro.message : erro);
+        return respostaDaCupula(erro);
+      }
       const chk = await verificarDominioCupula(row[0].cupula_id || "", host);
       const ns = chk.nameservers.length ? chk.nameservers.join("\n") : row[0].nameservers || "";
+      const ativo = statusDominioPublicado(chk.ativo, ligado) === "ativo";
       await sql(`UPDATE dominios_sistema SET status = $2, dns = $3, nameservers = $4, atualizado_em = now() WHERE host = $1`, [
-        host, chk.ativo ? "ativo" : "pendente", chk.status || (chk.ativo ? "active" : "pending"), ns,
+        host, ativo ? "ativo" : "pendente", chk.status || (chk.ativo ? "active" : "pending"), ns,
       ]);
-      return NextResponse.json({ ok: true, ativo: chk.ativo, dominios: await listar() });
+      return NextResponse.json({ ok: true, ativo, dominios: await listar() });
     }
     if (b.pixels) {
       const pid = String(b.pixelId || "").trim();
@@ -95,21 +122,37 @@ export async function POST(req: Request) {
     const slugFunil = String(b.funil || "").trim().toLowerCase();
     // Slug livre ia para `anexar_dominio` e não batia com site nenhum. Só funil
     // cadastrado e ativo serve, como na rota do afiliado.
+    let slugSite = slugSiteManager();
     if (slugFunil) {
-      const funilOk = await sql(`SELECT 1 FROM funis WHERE id = $1 AND ativo = true LIMIT 1`, [slugFunil]);
+      const funilOk = await sql<{ site_cupula: string | null }>(
+        `SELECT site_cupula FROM funis WHERE id = $1 AND ativo = true LIMIT 1`,
+        [slugFunil],
+      );
       if (!funilOk.length) return NextResponse.json({ ok: false, motivo: "funil" }, { status: 400 });
+      slugSite = String(funilOk[0].site_cupula || "").trim();
+      if (!slugSite) return NextResponse.json({ ok: false, motivo: "sem_site" }, { status: 400 });
     }
     let cupula;
     try {
-      // `b.funil` é o slug do funil; o site da Cúpula tem slug próprio, então
-      // sem isso o domínio era anexado ao site do painel e abria o painel.
-      cupula = await publicarDominioProprio(host, slugFunil);
+      // `b.funil` é o id do funil; o site molde da Cúpula tem slug próprio
+      // (`insta` → `insta-funnel-molde`, `cashclub` → `cashclub-funnel`).
+      cupula = await publicarDominioProprio(host, slugSite);
     } catch (erro) {
       console.error("[dominios-admin] cupula", erro instanceof Error ? erro.message : erro);
+      return respostaDaCupula(erro);
+    }
+    if (!dominioLigadoAoSite(cupula.site, slugSite)) {
       return NextResponse.json({ ok: false, motivo: "cupula" }, { status: 502 });
     }
+    if (slugFunil) {
+      try {
+        await cadastrarUrlCupula(slugSite, `https://${host}/`);
+      } catch (erro) {
+        console.error("[dominios-admin] cadastrar_url", erro instanceof Error ? erro.message : erro);
+      }
+    }
     const dns = cupula.dns || cupula.status || "pending";
-    const status = /active|ativo/i.test(dns) ? "ativo" : "pendente";
+    const status = statusDominioPublicado(dominioAtivoNaCupula(dns), true);
     await sql(
       `INSERT INTO dominios_sistema (host, status, cupula_id, nameservers, dns, funil)
        VALUES ($1,$2,$3,$4,$5,$6)

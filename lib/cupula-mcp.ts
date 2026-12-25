@@ -1,4 +1,4 @@
-import { dominioAtivoNaCupula } from "@/lib/dominio-status-regra";
+import { dominioAtivoNaCupula, dominioLigadoAoSite, podeReligarDominio } from "@/lib/dominio-status-regra";
 
 /**
  * Integracao com o painel da Cupula (MCP) para atribuicao de dominio.
@@ -32,6 +32,22 @@ function slugDoSite() {
   return (process.env.CUPULA_SITE_SLUG || "cupula-manager").trim() || "cupula-manager";
 }
 
+export function slugSiteManager() {
+  return slugDoSite();
+}
+
+function erroDaFerramenta(result: unknown) {
+  if (!result || typeof result !== "object") return "";
+  const o = result as { isError?: boolean; content?: Array<{ type?: string; text?: string }> };
+  if (!o.isError) return "";
+  const texto = (o.content || [])
+    .map((c) => String(c?.text || "").trim())
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  return texto || "cupula_erro";
+}
+
 function textoDe(valor: unknown): unknown {
   if (valor && typeof valor === "object" && "content" in (valor as object)) {
     const content = (valor as { content?: Array<{ type?: string; text?: string }> }).content || [];
@@ -62,12 +78,16 @@ function listaDe(valor: unknown): CupulaDominio[] {
       const ns = Array.isArray(o.nameservers) ? o.nameservers.map((n) => String(n || "").trim()).filter(Boolean) : [];
       const hosts = Array.isArray(o.hosts) ? o.hosts.map((h) => String(h || "").trim().toLowerCase()).filter(Boolean) : [];
       const dominio = String(o.dominio || o.host || o.domain || "").trim().toLowerCase();
+      const siteBruto = String(o.site || "").trim();
+      const slugBruto = String(o.slug || "").trim();
       return {
         id: String(o.id || ""),
         dominio,
         hosts: hosts.length ? hosts : dominio ? [dominio] : [],
         tipo: String(o.tipo || ""),
-        site: String(o.site || o.slug || ""),
+        // `slug` só vale como site quando não parece hostname. Senão um retorno
+        // `{ slug: "meusite.com" }` faria o domínio parecer ligado a outro funil.
+        site: siteBruto || (slugBruto && !slugBruto.includes(".") ? slugBruto : ""),
         dns: String(o.dns || o.status || ""),
         nameservers: ns,
         status: String(o.status || o.dns || ""),
@@ -100,6 +120,8 @@ export async function chamarCupula(nome: string, args: Record<string, string> = 
   if (!r.ok || bruto.error || bruto.isError) {
     throw new Error(bruto.error?.message || `cupula_${r.status}`);
   }
+  const falha = erroDaFerramenta(bruto.result);
+  if (falha) throw new Error(falha);
   return textoDe(bruto.result);
 }
 
@@ -116,12 +138,30 @@ export async function acharDominioCupula(host: string) {
   );
 }
 
+async function ligarDominioAoSite(ja: CupulaDominio, slug: string, dominio: string) {
+  if (!ja.id) throw new Error("cupula_publicar");
+  // Domínio que já está na lista se liga com vincular. anexar é o fallback
+  // para zona recém-criada, se o painel ainda não aceitar o id.
+  try {
+    await chamarCupula("vincular_dominio", { id: ja.id, slug });
+  } catch (erroVincular) {
+    try {
+      await chamarCupula("anexar_dominio", { slug, modo: "proprio", dominio });
+    } catch {
+      throw erroVincular instanceof Error ? erroVincular : new Error("cupula_vinculo");
+    }
+  }
+}
+
 /**
- * Publica o dominio proprio e o anexa ao site da Cupula.
- * `slugFunil` vazio = site desta Cúpula Manager (`CUPULA_SITE_SLUG`).
+ * Publica o domínio próprio e o liga ao site molde da Cúpula.
+ * `slugSite` é o `site_cupula` do funil (`insta-funnel-molde`, não `insta`).
+ * Sem slug, usa o site desta Cúpula Manager.
  */
-export async function publicarDominioProprio(host: string, slugFunil?: string) {
+export async function publicarDominioProprio(host: string, slugSite?: string) {
   const dominio = host.trim().toLowerCase();
+  const slug = String(slugSite || "").trim() || slugDoSite();
+  if (!slug) throw new Error("cupula_site");
   let ja = await acharDominioCupula(dominio);
   if (!ja) {
     const criado = await chamarCupula("adicionar_dominio", { modo: "proprio", dominio });
@@ -129,18 +169,12 @@ export async function publicarDominioProprio(host: string, slugFunil?: string) {
     ja = lista.find((d) => d.dominio === dominio || d.hosts.includes(dominio)) || lista[0] || (await acharDominioCupula(dominio));
   }
   if (!ja) throw new Error("cupula_publicar");
-  const slug = String(slugFunil || "").trim() || slugDoSite();
-  if (ja.site !== slug) {
-    try {
-      await chamarCupula("anexar_dominio", { slug, modo: "proprio", dominio });
-    } catch (erro) {
-      const msg = erro instanceof Error ? erro.message : "";
-      if (!/já|already|existe|vincul/i.test(msg)) {
-        await chamarCupula("vincular_dominio", { id: ja.id, slug });
-      }
-    }
+  if (!podeReligarDominio(ja.site, slug)) throw new Error("cupula_site_ocupado");
+  if (!dominioLigadoAoSite(ja.site, slug)) {
+    await ligarDominioAoSite(ja, slug, dominio);
     ja = (await acharDominioCupula(dominio)) || ja;
   }
+  if (!dominioLigadoAoSite(ja.site, slug)) throw new Error("cupula_vinculo");
   return ja;
 }
 

@@ -956,7 +956,10 @@ export function DominiosSistemaAdmin({ dominios, funis }: { dominios: DominioSis
     if (!r.ok || d.ok === false) {
       const motivos: Record<string, string> = {
         formato: "Domínio inválido.",
-        cupula: "O painel da Cúpula não respondeu.",
+        funil: "Escolha um funil válido.",
+        sem_site: "Este funil ainda não tem site molde na Cúpula.",
+        em_uso: "Este domínio já está ligado a outro site.",
+        cupula: "O domínio não ficou ligado ao funil.",
         pixel: "Pixel deve ter de 10 a 20 dígitos.",
         banco: "Falha no banco.",
       };

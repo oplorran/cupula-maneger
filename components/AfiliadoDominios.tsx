@@ -60,8 +60,9 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
         formato: "Informe um domínio válido (ex.: meusite.com).",
         funil: "Escolha um funil válido.",
         funil_nao_liberado: "Esse funil não está liberado para você.",
+        sem_site: "Este funil ainda não tem site molde na Cúpula.",
         em_uso: "Este domínio já está cadastrado.",
-        cupula: "O painel da Cúpula não respondeu. Tente de novo.",
+        cupula: "O domínio não ficou ligado ao funil. Tente de novo.",
         vazio: "Domínio não encontrado.",
         pixel: "Pixel deve ter de 10 a 20 dígitos.",
         token: "Informe o token da Meta (CAPI) deste domínio.",
@@ -199,7 +200,13 @@ export function AfiliadoDominios({ dominios, funis }: { dominios: Dominio[]; fun
                         }
                         const resp = await r.json().catch(() => ({}));
                         if (!r.ok || resp.ok === false) {
-                          setErro(resp.motivo === "cupula" ? "O painel da Cúpula não respondeu. Tente de novo." : "Não foi possível conferir o domínio agora.");
+                          setErro(
+                            resp.motivo === "cupula"
+                              ? "O domínio ainda não ficou ligado ao funil. Tente de novo."
+                              : resp.motivo === "sem_site"
+                                ? "Este funil ainda não tem site molde na Cúpula."
+                                : "Não foi possível conferir o domínio agora.",
+                          );
                           return;
                         }
                         setMsg(resp.ativo ? "Domínio ativo." : "Ainda pendente. A troca de nameservers pode levar algumas horas.");
