@@ -281,7 +281,18 @@ export async function pixelDaPagina(entrada: {
           AND (
             ($3 <> '' AND lower(COALESCE(pagina, '')) = $3)
             OR ($4 <> '' AND produto = $4)
-            OR ($4 IN ('', 'front') AND produto IN ('front','basic','basico','completo','complete','full','light','essential'))
+            OR (
+              (
+                $4 IN ('', 'front')
+                OR NOT EXISTS (
+                  SELECT 1 FROM checkout_links conhecido
+                   WHERE conhecido.funil = $1
+                     AND conhecido.idioma = $2
+                     AND lower(conhecido.produto) = $4
+                )
+              )
+              AND produto IN ('front','basic','basico','completo','complete','full','light','essential')
+            )
           )
         ORDER BY
           CASE WHEN $4 <> '' AND produto = $4 THEN 0 ELSE 1 END,
@@ -322,6 +333,26 @@ export async function pixelDaPagina(entrada: {
   }
 
   return { pixel: null, fonte: null, productCode };
+}
+
+/** Código de divulgação do dono do domínio ativo. Sem pixel no domínio, o CAPI ainda acha o produto. */
+export async function codigoDoDonoDoHost(hostBruto: string): Promise<string> {
+  const host = normalizarHost(hostBruto);
+  if (!host) return "";
+  await garantirSchema();
+  const rows = await sql<{ codigo: string | null; codigo_perfectpay: string | null }>(
+    `SELECT a.codigo, a.codigo_perfectpay
+       FROM afiliado_dominios d
+       JOIN afiliados a ON a.id = d.afiliado_id
+      WHERE lower(d.host) = $1
+        AND d.status = 'ativo'
+        AND a.ativo = true
+      LIMIT 1`,
+    [host],
+  );
+  if (!rows[0]) return "";
+  const { codigoDeDivulgacao } = await import("./afiliado-identidade");
+  return codigoDeDivulgacao(rows[0]);
 }
 
 export async function hostEhAfiliado(hostBruto: string): Promise<boolean> {

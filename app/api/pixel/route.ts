@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hostDaRequisicao, pixelDaPagina, normalizarHost } from "@/lib/pixel-resolver";
+import { codigoDoDonoDoHost, hostDaRequisicao, pixelDaPagina, normalizarHost } from "@/lib/pixel-resolver";
 import { tiktokIdDoHost } from "@/lib/tiktok";
 import { garantirSchema } from "@/lib/schema";
 
@@ -17,12 +17,14 @@ export async function GET(req: Request) {
   await garantirSchema().catch(() => {});
   const u = new URL(req.url);
   const host = normalizarHost(String(u.searchParams.get("host") || "")) || hostDaRequisicao(req);
+  let aff = String(u.searchParams.get("aff") || u.searchParams.get("ref") || "").trim();
+  if (!aff && host) aff = await codigoDoDonoDoHost(host).catch(() => "");
   const resolvido = await pixelDaPagina({
     host,
     funil: u.searchParams.get("funil"),
     idioma: u.searchParams.get("idioma") || u.searchParams.get("lang"),
     slot: u.searchParams.get("slot") || u.searchParams.get("produto"),
-    aff: u.searchParams.get("aff") || u.searchParams.get("ref"),
+    aff,
     productCode: u.searchParams.get("product_code") || u.searchParams.get("productCode"),
     pagina: u.searchParams.get("pagina"),
   }).catch(() => ({ pixel: null, fonte: null, productCode: "" }));

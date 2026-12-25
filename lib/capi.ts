@@ -14,8 +14,10 @@ import {
   pixelDaPagina,
   funilDoHost,
   afiliadoDoCodigo,
+  codigoDoDonoDoHost,
   type Pixel,
 } from "./pixel-resolver";
+import { affDoEvento, slotDoEvento } from "./capi-afiliado";
 import { enviarTikTok } from "./tiktok";
 
 /**
@@ -376,19 +378,23 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
       return "";
     }
   })();
+  const hostEvento = hostReq || hostDaUrl(eventSourceUrl || "");
+  let affEvento = affDoEvento(texto(body.aff || body.ref), eventSourceUrl);
+  if (!affEvento) affEvento = await codigoDoDonoDoHost(hostEvento).catch(() => "");
+  const slotEvento = slotDoEvento(texto(body.slot), paginaEvento);
   const daPagina = await pixelDaPagina({
-    host: hostReq,
+    host: hostEvento,
     funil: funnel,
     idioma: funnelLanguage,
-    slot: texto(body.slot || body.contentName || body.content_name),
-    aff: texto(body.aff || body.ref),
+    slot: slotEvento,
+    aff: affEvento,
     productCode: texto(body.product_code || body.productCode),
     pagina: paginaEvento,
   }).catch(() => null);
   // Mesma ordem de /api/pixel: produto > domínio > produtor.
   const pixels = daPagina?.pixel
     ? [daPagina.pixel]
-    : await escolherPixels(funnel, eventSourceUrl || "", hostReq, {
+    : await escolherPixels(funnel, eventSourceUrl || "", hostEvento, {
         language: funnelLanguage,
         testEventCode,
       });
@@ -464,7 +470,11 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
   });
 
   if (pixels.length && !ok && deveRetentar(results)) {
-    await enfileirarRetentativa({ ...body, eventName, eventId: idFinal }, hostReq, JSON.stringify(principal?.error || ""));
+    await enfileirarRetentativa(
+      { ...body, aff: affEvento, slot: slotEvento, eventName, eventId: idFinal },
+      hostEvento,
+      JSON.stringify(principal?.error || ""),
+    );
   }
 
   // TikTok no mesmo event_id. Falha aqui não muda a resposta da CAPI.
@@ -681,16 +691,40 @@ export async function processarRetentativas(limite = 20) {
     const url = texto(p.eventSourceUrl) || null;
     // RN039: retentativa também tenta pixel por produto primeiro.
     let retryAfiliadoId = typeof p.afiliadoId === "number" ? p.afiliadoId : null;
-    const retryProductCode = texto(p.productCode) || null;
+    const retryProductCode = texto(p.productCode || p.product_code) || null;
     if (!retryAfiliadoId && texto(p.codigo)) {
       retryAfiliadoId = await afiliadoDoCodigo(texto(p.codigo)).catch(() => null);
     }
     const doProdutoRetry = await pixelDoProduto(retryAfiliadoId, retryProductCode).catch(() => null);
+    const hostRetry = r.host || hostDaUrl(url || "");
+    let affRetry = affDoEvento(texto(p.aff || p.ref), url);
+    if (!affRetry) affRetry = await codigoDoDonoDoHost(hostRetry).catch(() => "");
+    const paginaRetry = texto(p.pagina) || (() => {
+      try {
+        const caminho = new URL(url || "").pathname.replace(/^\/+/, "").replace(/\/+$/, "");
+        return caminho.replace(/^(en|pt|es|fr|it|de|pt-iso|es-iso)\//, "").replace(/\/index\.html$/, "") || "";
+      } catch {
+        return "";
+      }
+    })();
+    const daPaginaRetry = doProdutoRetry
+      ? null
+      : await pixelDaPagina({
+          host: hostRetry,
+          funil: funnel,
+          idioma: lingua,
+          slot: slotDoEvento(texto(p.slot), paginaRetry),
+          aff: affRetry,
+          productCode: retryProductCode || "",
+          pagina: paginaRetry,
+        }).catch(() => null);
     let pixels: Pixel[];
     if (doProdutoRetry) {
       pixels = [doProdutoRetry];
+    } else if (daPaginaRetry?.pixel) {
+      pixels = [daPaginaRetry.pixel];
     } else {
-      pixels = await escolherPixels(funnel, url || "", r.host || "", {
+      pixels = await escolherPixels(funnel, url || "", hostRetry, {
         language: lingua,
         statusNoVinculo: texto(p.statusNoVinculo) || null,
       });
