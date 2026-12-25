@@ -34,6 +34,34 @@ function normalizarFbp(bruto: string): string | null {
   return /^fb\.\d+\.\d+\.[A-Za-z0-9_-]+$/.test(v) ? v : null;
 }
 
+function isoMoeda(bruto: unknown): string {
+  const m = String(bruto || "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(m) ? m : "";
+}
+
+/** Moeda do payload Perfect Pay. Sem campo reconhecível, mantém BRL. */
+export function moedaDoPedido(body: Record<string, unknown>): string {
+  const paga = isoMoeda(body.currency_paid);
+  if (paga) return paga;
+  const chave = isoMoeda(body.currency_enum_key);
+  if (chave) return chave;
+  const direta = isoMoeda(body.currency || body.moeda);
+  if (direta) return direta;
+  const enumerada = Number(body.currency_enum);
+  if (enumerada === 1) return "BRL";
+  if (enumerada === 2) return "USD";
+  if (enumerada === 3) return "EUR";
+  return "BRL";
+}
+
+/** Com `currency_paid`, o valor correspondente é `sale_amount_paid`. */
+export function valorDoPedido(body: Record<string, unknown>): number {
+  if (isoMoeda(body.currency_paid) && body.sale_amount_paid != null && body.sale_amount_paid !== "") {
+    return num(body.sale_amount_paid);
+  }
+  return num(body.sale_amount ?? body.amount);
+}
+
 export type PedidoPerfect = {
   pedido: string;
   status: string;
@@ -180,9 +208,9 @@ export function lerPedidoPerfect(body: Record<string, unknown>): PedidoPerfect {
     telefone,
     produto: produtoNome,
     productCode: productCode || null,
-    valor: num(body.sale_amount ?? body.amount),
+    valor: valorDoPedido(body),
     comissao: num(afiliada?.commission_amount),
-    moeda: "BRL",
+    moeda: moedaDoPedido(body),
     codigo,
     credito: ehCredito(produtoNome, external, productCode),
     fbc: normalizarFbc(String(metadata._fbc || metadata.fbc || metadata.fbclid || "")) || null,

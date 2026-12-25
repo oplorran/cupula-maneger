@@ -92,3 +92,20 @@ test("funil cai no utm_campaign quando não há host", () => {
 test("pedido usa pedido no topo quando falta code (formato antigo de QA)", () => {
   assert.equal(lerPedidoPerfect({ pedido: "PP_1", sale_status_enum: "2", customer: { email: "a@b.co" } }).pedido, "PP_1");
 });
+
+test("moeda vem do payload quando a Perfect Pay informa", () => {
+  assert.equal(lerPedidoPerfect(base({ currency_paid: "EGP" })).moeda, "EGP");
+  assert.equal(lerPedidoPerfect(base({ currency_enum_key: "USD" })).moeda, "USD");
+  assert.equal(lerPedidoPerfect(base({ currency_enum: 2 })).moeda, "USD");
+  assert.equal(lerPedidoPerfect(base({ currency_enum: 1 })).moeda, "BRL");
+});
+
+test("sem campo de moeda o pedido continua em BRL", () => {
+  assert.equal(lerPedidoPerfect(base()).moeda, "BRL");
+});
+
+test("currency_paid usa o valor pago, não o sale_amount da oferta", () => {
+  const p = lerPedidoPerfect(base({ currency_paid: "EGP", sale_amount: 27, sale_amount_paid: 1350 }));
+  assert.equal(p.moeda, "EGP");
+  assert.equal(p.valor, 1350);
+});

@@ -53,8 +53,8 @@ export async function POST(req: Request) {
     await guardarEnriquecimento(email, { fbc, fbp, visitorId, ip: ip === "local" ? null : ip, userAgent });
     const atualizadas = await repassarParaVendas(email);
 
-    // Reenvio: só faz sentido com fbc (é ele que carrega o clique), e só para
-    // Purchase que saiu sem ele. A trilha do CAPI é a fonte de "saiu ou não".
+    // Reenvio: Purchase que saiu sem fbc ou sem fbp, quando o navegador agora
+    // tem o identificador. A Meta deduplica por (event_name, event_id).
     let reenviadas = 0;
     if (fbc || fbp) {
       const pendentes = await sql<{
@@ -71,12 +71,10 @@ export async function POST(req: Request) {
         codigo: string | null;
         host_pixel: string | null;
         product_code: string | null;
+        fbc: string | null;
+        fbp: string | null;
       }>(
-        // O alvo é o Purchase que AINDA NÃO levou o fbc. Não basta olhar
-        // `fb_success`: no ambiente sem pixel todo envio "falha" e a fila de
-        // retentativa é quem resolve — mas enquanto nenhum envio levou o fbc,
-        // vale reenviar. Olhar só sucesso nunca fecharia.
-        `SELECT v.pedido, v.email, v.telefone, v.nome, v.valor, v.moeda, v.produto, v.funil, v.idioma, v.url, v.codigo, v.product_code,
+        `SELECT v.pedido, v.email, v.telefone, v.nome, v.valor, v.moeda, v.produto, v.funil, v.idioma, v.url, v.codigo, v.product_code, v.fbc, v.fbp,
                 COALESCE(
                   v.host_pixel,
                   (SELECT CASE WHEN vd.status_no_vinculo = 'ativo' THEN vd.host END
@@ -89,15 +87,24 @@ export async function POST(req: Request) {
           WHERE lower(v.email) = $1
             AND v.status = 'approved'
             AND v.criado_em >= now() - interval '24 hours'
-            AND NOT EXISTS (
-              SELECT 1 FROM capi_event_logs c
-               WHERE c.pedido = v.pedido
-                 AND c.event_name = 'Purchase'
-                 AND c.fbc IS NOT NULL
+            AND (
+              ($3::boolean AND NOT EXISTS (
+                SELECT 1 FROM capi_event_logs c
+                 WHERE c.pedido = v.pedido
+                   AND c.event_name = 'Purchase'
+                   AND c.fbc IS NOT NULL
+              ))
+              OR
+              ($4::boolean AND NOT EXISTS (
+                SELECT 1 FROM capi_event_logs c
+                 WHERE c.pedido = v.pedido
+                   AND c.event_name = 'Purchase'
+                   AND c.fbp IS NOT NULL
+              ))
             )
           ORDER BY v.criado_em DESC
           LIMIT 3`,
-        [email, visitorId || ""],
+        [email, visitorId || "", Boolean(fbc), Boolean(fbp)],
       );
       for (const v of pendentes) {
         if (ehCredito(v.produto || "", null, v.product_code)) continue;
@@ -110,8 +117,8 @@ export async function POST(req: Request) {
             moeda: v.moeda || "BRL",
             produto: v.produto || "",
             pedido: v.pedido,
-            fbc,
-            fbp,
+            fbc: fbc || v.fbc,
+            fbp: fbp || v.fbp,
             funil: v.funil || "",
             idioma: v.idioma || undefined,
             url: v.url,

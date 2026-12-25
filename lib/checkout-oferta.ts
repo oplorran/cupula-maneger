@@ -40,7 +40,8 @@ export type OfertaCheckout = {
   parametro?: string;
   aff_aplicado?: boolean;
   origem_codigo?: "slot" | "nenhum";
-  checkout?: { funil: string; idioma: string; produto: string; pagina: string; link: string };
+  product_code?: string;
+  checkout?: { funil: string; idioma: string; produto: string; pagina: string; link: string; product_code?: string };
   aff?: string;
 };
 
@@ -161,12 +162,14 @@ async function ofertarLinha(
     parametro: linha.parametro,
     aff_aplicado: Boolean(codigo),
     origem_codigo: origem,
+    product_code: String(linha.product_code || "").trim().toUpperCase() || undefined,
     checkout: {
       funil: linha.funil,
       idioma: linha.idioma,
       produto: linha.produto,
       pagina: linha.pagina,
       link: linha.link,
+      product_code: String(linha.product_code || "").trim().toUpperCase() || undefined,
     },
   };
 }

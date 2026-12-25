@@ -368,6 +368,14 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
   const ip = isIPv6(clientIp) ? clientIp : serverIp;
   const userAgent = headers.get("user-agent") || "";
   const testEventCode = texto(body.test_event_code) || null;
+  const paginaEvento = texto(body.pagina) || (() => {
+    try {
+      const caminho = new URL(eventSourceUrl || "").pathname.replace(/^\/+/, "").replace(/\/+$/, "");
+      return caminho.replace(/^(en|pt|es|fr|it|de|pt-iso|es-iso)\//, "").replace(/\/index\.html$/, "") || "";
+    } catch {
+      return "";
+    }
+  })();
   const daPagina = await pixelDaPagina({
     host: hostReq,
     funil: funnel,
@@ -375,14 +383,15 @@ export async function tratarCapi(req: Request, funilForcado?: string) {
     slot: texto(body.slot || body.contentName || body.content_name),
     aff: texto(body.aff || body.ref),
     productCode: texto(body.product_code || body.productCode),
+    pagina: paginaEvento,
   }).catch(() => null);
-  const pixels =
-    daPagina?.fonte === "produto" && daPagina.pixel
-      ? [daPagina.pixel]
-      : await escolherPixels(funnel, eventSourceUrl || "", hostReq, {
-          language: funnelLanguage,
-          testEventCode,
-        });
+  // Mesma ordem de /api/pixel: produto > domínio > produtor.
+  const pixels = daPagina?.pixel
+    ? [daPagina.pixel]
+    : await escolherPixels(funnel, eventSourceUrl || "", hostReq, {
+        language: funnelLanguage,
+        testEventCode,
+      });
 
   const custom: Record<string, unknown> = {};
   const value = body.value;
