@@ -7,6 +7,8 @@ import {
   type OpcaoProdutoVenda,
 } from "./filtro-vendas";
 import { garantirSchema } from "./schema";
+import { utmDoPayload } from "./utm-venda";
+import { chaveRecuperacaoUtm, recuperarUtmEmLote } from "./utm-venda-recuperar";
 
 export type VendaLista = {
   pedido: string;
@@ -24,6 +26,12 @@ export type VendaLista = {
   idioma: string | null;
   criado_em: string;
   afiliado_nome?: string | null;
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
+  utm_content?: string | null;
+  utm_term?: string | null;
+  utm_origem?: "webhook" | "jornada" | null;
 };
 
 export type EventoCapiLista = {
@@ -35,7 +43,7 @@ export type EventoCapiLista = {
   criado_em: string;
 };
 
-const COLUNAS = `pedido, codigo, email, nome, produto, product_code, valor, comissao, moeda, status, evento, funil, idioma, criado_em`;
+const COLUNAS = `pedido, codigo, email, nome, produto, product_code, valor, comissao, moeda, status, evento, funil, idioma, criado_em, payload, sck`;
 
 export function vendaParaAfiliado(v: VendaLista) {
   return {
@@ -50,6 +58,12 @@ export function vendaParaAfiliado(v: VendaLista) {
     status: v.status,
     funil: v.funil,
     criado_em: v.criado_em,
+    utm_source: v.utm_source || null,
+    utm_medium: v.utm_medium || null,
+    utm_campaign: v.utm_campaign || null,
+    utm_content: v.utm_content || null,
+    utm_term: v.utm_term || null,
+    utm_origem: v.utm_origem || null,
   };
 }
 
@@ -59,12 +73,45 @@ export async function listarVendas(filtro: FiltroVendas): Promise<{ vendas: Vend
   if (erro) return { vendas: [], erro };
   const clausula = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const teto = filtroAtivo(filtro) ? 500 : 200;
-  const vendas = await sql<VendaLista>(
+  const brutas = await sql<VendaLista & { payload?: unknown; sck?: string | null }>(
     `SELECT ${COLUNAS} FROM vendas ${clausula} ORDER BY criado_em DESC LIMIT ${teto}`,
     params,
   );
+  const vendas = await anexarUtm(brutas);
   if (filtro.codigos) return { vendas };
   return { vendas: await anexarNomeAfiliado(vendas) };
+}
+
+async function anexarUtm(
+  vendas: Array<VendaLista & { payload?: unknown; sck?: string | null }>,
+): Promise<VendaLista[]> {
+  const pendentes = vendas
+    .filter((v) => {
+      const doPayload = utmDoPayload(v.payload);
+      return !(doPayload.utm_source || doPayload.utm_campaign) && String(v.sck || "").trim().length >= 6;
+    })
+    .map((v) => ({ sck: v.sck, funil: v.funil }));
+  const recuperadas = pendentes.length
+    ? await recuperarUtmEmLote(pendentes).catch(() => new Map())
+    : new Map();
+
+  return vendas.map((v) => {
+    const { payload, sck, ...resto } = v;
+    const doPayload = utmDoPayload(payload);
+    const recuperada =
+      doPayload.utm_source || doPayload.utm_campaign
+        ? doPayload
+        : recuperadas.get(chaveRecuperacaoUtm(sck, v.funil)) || doPayload;
+    return {
+      ...resto,
+      utm_source: recuperada.utm_source,
+      utm_medium: recuperada.utm_medium,
+      utm_campaign: recuperada.utm_campaign,
+      utm_content: recuperada.utm_content,
+      utm_term: recuperada.utm_term,
+      utm_origem: recuperada.utm_origem,
+    };
+  });
 }
 
 async function anexarNomeAfiliado(vendas: VendaLista[]): Promise<VendaLista[]> {

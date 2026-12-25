@@ -35,7 +35,7 @@ export function anexarParamsCheckout(
     const sck = (origem instanceof URLSearchParams ? origem.get("sck") || origem.get("visitor_id") : origem.sck || origem.visitor_id) || "";
     if (sck && !u.searchParams.has("sck")) u.searchParams.set("sck", String(sck));
 
-    return u.toString();
+    return u.toString().replace(/%7C/gi, "|");
   } catch {
     return alvo;
   }

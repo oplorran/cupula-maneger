@@ -42,6 +42,11 @@ export interface Venda {
   idioma?: string | null;
   criado_em: string;
   afiliado_nome?: string | null;
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
+  utm_content?: string | null;
+  utm_term?: string | null;
 }
 
 export type EventoCapi = {
@@ -78,6 +83,24 @@ const ROTULO_STATUS: Record<string, string> = {
   cancelled: "cancelada",
   canceled: "cancelada",
 };
+
+function textoUtm(v: Venda): string {
+  const partes = [v.utm_source, v.utm_campaign, v.utm_content].map((x) => String(x || "").trim()).filter(Boolean);
+  return partes.length ? partes.join(" · ") : "sem UTM";
+}
+
+function tituloUtm(v: Venda): string {
+  const linhas = [
+    ["utm_source", v.utm_source],
+    ["utm_medium", v.utm_medium],
+    ["utm_campaign", v.utm_campaign],
+    ["utm_content", v.utm_content],
+    ["utm_term", v.utm_term],
+  ]
+    .filter(([, valor]) => String(valor || "").trim())
+    .map(([chave, valor]) => `${chave}: ${valor}`);
+  return linhas.length ? linhas.join("\n") : "UTM não chegou neste pedido.";
+}
 
 function dinheiro(valor: number, moeda: string): string {
   try {
@@ -303,6 +326,9 @@ export function TabelaVendas({
                         <div className="grid gap-0.5">
                           <span>{v.produto || "-"}</span>
                           <span className="text-xs text-muted-foreground">{v.funil || "sem funil"}</span>
+                          <span className="max-w-[22rem] truncate text-xs text-muted-foreground" title={tituloUtm(v)}>
+                            {textoUtm(v)}
+                          </span>
                         </div>
                       </Td>
                       <Td className="font-medium tabular-nums whitespace-nowrap">{dinheiro(Number(v.valor || 0), v.moeda)}</Td>

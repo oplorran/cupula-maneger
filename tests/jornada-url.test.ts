@@ -37,3 +37,11 @@ test("não sobrescreve parâmetro que o checkout já traz", () => {
   assert.equal(u.searchParams.get("sck"), "v2");
 });
 
+test("mantém o pipe da UTMify cru na URL de pagamento", () => {
+  const url = anexarParamsCheckout("https://go.perfectpay.com.br/checkout?ref=PPA123", {
+    utm_campaign: "cr10-insta-en-1712_|120254001354210717",
+  });
+  assert.equal(url.includes("%7C"), false);
+  assert.equal(url.includes("utm_campaign=cr10-insta-en-1712_|120254001354210717"), true);
+});
+

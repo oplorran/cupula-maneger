@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { compraNoCapi, funilDoEvento } from "@/lib/capi";
+import { mesclarUtmNoPayload, payloadTemUtm } from "@/lib/utm-venda";
+import { recuperarUtmDaJornada } from "@/lib/utm-venda-recuperar";
 import { sql, transaction } from "@/lib/db";
 import { lerPedidoPerfect } from "@/lib/perfectpay";
 import { codigoDeAfiliadoValido } from "@/lib/perfectpay-codigo";
@@ -155,6 +157,14 @@ export async function POST(req: Request) {
     // precisa existir antes da gravação, para a venda já nascer com ele.
     const enriquecido = pedido.email ? await enriquecimentoDoEmail(pedido.email).catch(() => null) : null;
 
+    // UTM recuperada entra só no payload gravado da venda. Não realimenta
+    // código, funil, idioma nem pixel: isso continua saindo do webhook original.
+    let payloadVenda: Record<string, unknown> = payload;
+    if (!payloadTemUtm(payload) && pedido.sck) {
+      const utmJornada = await recuperarUtmDaJornada(pedido.sck, funil).catch(() => null);
+      if (utmJornada) payloadVenda = mesclarUtmNoPayload(payload, utmJornada);
+    }
+
     // Idempotência e gravação na MESMA transação, com o pedido travado.
     // Antes o "já aprovada?" era um SELECT solto antes do INSERT: dois POSTs
     // simultâneos da mesma venda passavam os dois e ambos chamavam a CAPI.
@@ -223,7 +233,12 @@ export async function POST(req: Request) {
            END,
            sck = COALESCE(EXCLUDED.sck, vendas.sck),
            product_code = COALESCE(EXCLUDED.product_code, vendas.product_code),
-           payload = EXCLUDED.payload,
+           payload = CASE
+             WHEN COALESCE(EXCLUDED.payload #>> '{metadata,utm_source}', EXCLUDED.payload #>> '{utm_source}', '') = ''
+              AND COALESCE(vendas.payload #>> '{metadata,utm_source}', vendas.payload #>> '{utm_source}', '') <> ''
+             THEN vendas.payload
+             ELSE EXCLUDED.payload
+           END,
            atualizado_em = now()
          RETURNING host_pixel, host_origem`,
         [
@@ -247,7 +262,7 @@ export async function POST(req: Request) {
           resolucao.origem || null,
           pedido.sck || null,
           pedido.productCode || null,
-          JSON.stringify(payload),
+          JSON.stringify(payloadVenda),
         ],
       );
       return {
